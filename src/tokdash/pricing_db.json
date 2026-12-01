@@ -1,6 +1,6 @@
 {
-  "version": "2.0.44",
-  "lastUpdated": "2026-11-27T07:57:48Z",
+  "version": "2.0.45",
+  "lastUpdated": "2026-12-01T15:42:33Z",
   "note": "Comprehensive pricing database with all Moonshot, MiniMax, GLM, and OpenAI models from OpenRouter. Cache pricing estimated at 10% of input for cache_read, 100% of input for cache_write.",
   "aliases": {
     "Qwen/Qwen3.8-Flash-Next": "qwen3.8-flash",
@@ -2912,6 +2912,15 @@
       "cache_write": 1.0,
       "unit": "per_million_tokens",
       "source": "platform.stepfun.ai/docs/en/guides/pricing/details"
+    },
+    "step-5": {
+      "provider": "stepfun",
+      "input": 1.0,
+      "output": 2.7,
+      "cache_read": 0.1,
+      "cache_write": 1.0,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/stepfun/step-5"
     },
     "_comment_baidu": "=== Baidu ERNIE Models ===",
     "ernie-4.5-vl-28b-a3b": {

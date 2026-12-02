@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2.7.6 - 2026-12-02
+
+### Added
+
+- Pricing DB 2.0.46 adds `step-5`, `glm-5.4` and `ergo-1.0`. Existing model rates are unchanged. (#301, #303)
+
+### Fixed
+
+- The Overview's EST. agent time card no longer reads "Failed to load data" while the server builds the figure for the first time. After an update that reparses stored sessions, as 2.7.5 did for Codex, Claude Code, Kimi and DeepSeek Harness, the first `/api/active-time` read can take minutes on a large history. Every request in that time is answered with a 503, because nothing is cached yet to serve stale. The card gave up after three attempts in under two seconds, and the tools table's Sessions and Active columns read "—" until the next auto-refresh. The card now keeps polling, backing off to 5 s between attempts for about six minutes, and stops as soon as a newer request takes over. (#302)
+- OpenCode and Kilo Code sessions are read in one pass over the message table again. 2.7.5 read each session's prompts in a second query that decoded every message's JSON again, so each read of a 1 GB OpenCode database went from 0.44 s to 0.73 s, two or three times per agent-time request. It now takes 0.48 s. (#302)
+
 ## 2.7.5 - 2026-11-28
 
 ### Added

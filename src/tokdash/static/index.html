@@ -13148,6 +13148,9 @@
       const retryOptions = server ? maybeRetryOptions : optionsOrRetry;
       const attempts = Number(retryOptions.attempts || 3);
       const baseDelayMs = Number(retryOptions.baseDelayMs || 450);
+      // The backoff grows by one base step per attempt; a long chain caps it so the
+      // wait between polls stays short enough to notice the answer landing.
+      const maxDelayMs = Number(retryOptions.maxDelayMs || Infinity);
       // A caller whose answer may have gone stale mid-chain -- the reader left the
       // panel, a newer request took the window -- says so here and the retries stop
       // at the first failure instead of spending two more attempts, and their
@@ -13172,7 +13175,7 @@
           if (shouldContinue && !shouldContinue()) throw error;
           if (error?.status !== 503 || attempt === attempts - 1) throw error;
           const jitter = Math.floor(Math.random() * 250);
-          await sleep(baseDelayMs * (attempt + 1) + jitter);
+          await sleep(Math.min(baseDelayMs * (attempt + 1), maxDelayMs) + jitter);
           // The wait is over and a dispatch is the very next statement, so this is
           // the last point at which "should this still happen?" can be answered
           // about the request rather than about the one that just failed.
@@ -16822,7 +16825,24 @@
         // Refresh must reach the server's response cache too, or the button
         // redraws the same stale figure for up to its full TTL.
         const refreshParam = force ? '&refresh=1' : '';
-        const rows = await fetchSelectedServers(`/api/active-time?${params}${reviewParam}${refreshParam}`);
+        // A cold range is computed once and every request meanwhile is refused with
+        // a 503 (nothing stale to serve). That can take minutes: the first read
+        // after an update that reparses stored sessions took about five on a large
+        // corpus. Three quick attempts gave up within two seconds and left
+        // "Failed to load data" up until the next auto-refresh, so this request
+        // keeps polling while the card says it is loading, and stops as soon as a
+        // newer request takes over. 75 attempts at 1, 2, 3, 4, then 5 s apart is
+        // about six minutes.
+        const rows = await fetchSelectedServers(
+          `/api/active-time?${params}${reviewParam}${refreshParam}`,
+          {},
+          {
+            attempts: 75,
+            baseDelayMs: 1000,
+            maxDelayMs: 5000,
+            shouldContinue: () => requestId === overviewActiveTimeState.requestId,
+          },
+        );
         // A slower reply for a range the user has already left must not overwrite
         // the one now on screen.
         if (requestId !== overviewActiveTimeState.requestId) return;

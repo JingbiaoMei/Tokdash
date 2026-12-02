@@ -575,6 +575,37 @@ def test_a_user_row_before_the_window_is_a_prompt_not_a_token_event(tmp_path, to
         assert _summarize_session(loaded, since_ms=since, until_ms=until)["active_ms"] == 30_000
 
 
+def test_a_dashboard_read_scans_the_messages_once(tmp_path, monkeypatch):
+    """The prompts ride the same pass as the turns.
+
+    The dashboard reads OpenCode (and Kilo Code) unwindowed. A second query for
+    the prompts decoded every message row's JSON again on each load: 0.2 s a
+    load on a 1 GB OpenCode database, two or three loads per /api/active-time.
+    One scan must still time the first turn from its prompt.
+    """
+    since, until = 1_000_000, 2_000_000
+    db_path = _opencode_db(
+        tmp_path / "one-pass.db",
+        [(since + 1_000, "user"), (since + 30_000, "assistant"), (since + 40_000, "assistant")],
+    )
+    statements = []
+    real_connect = sessions.connect_sqlite_readonly
+
+    def tracing_connect(path):
+        connection = real_connect(path)
+        connection.set_trace_callback(statements.append)
+        return connection
+
+    monkeypatch.setattr(sessions, "connect_sqlite_readonly", tracing_connect)
+    loaded = sessions._load_opencode_sessions_scalar(db_path)["s1"]
+
+    scans = [sql for sql in statements if "FROM message m" in sql]
+    assert len(scans) == 1, scans
+    assert [turn["timestamp_ms"] for turn in loaded["turns"]] == [since + 30_000, since + 40_000]
+    assert loaded["turns"][0]["_prompt_ms"] == since + 1_000
+    assert _summarize_session(loaded, since_ms=since, until_ms=until)["active_ms"] == 39_000
+
+
 def test_a_user_row_does_not_shadow_the_token_event_behind_it(tmp_path):
     """With a real token event further back, that one is the prior event."""
     since, until = 1_000_000, 2_000_000

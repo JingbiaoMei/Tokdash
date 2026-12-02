@@ -293,6 +293,94 @@ def test_the_runtime_columns_are_repainted_when_active_time_lands(tmp_path: Path
     )
 
 
+def _cold_compute_body() -> str:
+    """The active-time loader over the real retry helper, against a cold server.
+
+    The server answers 503 while it computes a range nothing is cached for, and
+    the first read after an update that reparses stored sessions took about five
+    minutes on a large corpus. ``replies`` scripts each attempt; ``sleeps`` are
+    the backoffs the helper asked for (resolved at once).
+    """
+    return _active_time_body() + extract_js_function(
+        _source(), "async function fetchJsonWithRetry("
+    ) + """
+const sleeps = [];
+let onSleep = null;
+function sleep(ms) { sleeps.push(ms); if (onSleep) onSleep(sleeps.length); return Promise.resolve(); }
+const busy = () => Promise.reject(Object.assign(new Error('Cache fill already in progress'),
+  { status: 503, payload: { detail: 'Cache fill already in progress for active_time' } }));
+let replies = [];
+let attempts = 0;
+function fetchFromHost(server, url) { attempts += 1; const next = replies.shift(); return next ? next() : busy(); }
+function fetchJson(url) { return fetchFromHost(null, url); }
+async function fetchSelectedServers(path, options = {}, retryOptions = {}) {
+  const payload = await fetchJsonWithRetry({ id: 'local' }, path, options, retryOptions);
+  return [{ server: { id: 'local' }, payload }];
+}
+"""
+
+
+def test_the_card_waits_out_a_cold_compute_instead_of_failing(tmp_path: Path) -> None:
+    """Twelve refusals while the server computes, then the answer.
+
+    Three quick attempts used to give up within two seconds and leave "Failed to
+    load data" on the card, and an em dash in the sessions and runtime columns,
+    until the next auto-refresh five minutes later. The polls back off to 5 s
+    apart, not further, so the answer shows up soon after it lands.
+    """
+    body = _cold_compute_body() + """
+(async () => {
+  lastByTool = { codex: { tokens: 1000, cache_hit_rate: 0.5, cost: 10 } };
+  updateToolsTable(lastByTool);
+  replies = Array.from({ length: 12 }, () => busy);
+  replies.push(() => Promise.resolve(reply[0].payload));
+  await loadOverviewActiveTime(null, 'X', 'X');
+  const out = { status: overviewActiveTimeState.status, attempts, figures: figures(),
+    sleeps: sleeps.map((ms) => Math.floor(ms / 1000) * 1000) };
+
+  // A caller that sets no cap keeps the helper's old linear backoff.
+  sleeps.length = 0; attempts = 0; replies = [];
+  try { await fetchJsonWithRetry({ id: 'local' }, '/api/x', {}, { attempts: 3, baseDelayMs: 450 }); } catch (_) {}
+  out.uncapped = sleeps.map((ms) => ms - (ms % 450));
+  process.stdout.write(JSON.stringify(out));
+})();
+"""
+    out = _run_node(tmp_path, "active-time-cold.js", body)
+
+    assert out["status"] == "ready", "the card gave up while the server was still computing"
+    assert out["attempts"] == 13
+    assert out["figures"] == ["t1000", "50.0%", "n4", "d7200000", "$10", "—"]
+    assert out["sleeps"] == [1000, 2000, 3000, 4000] + [5000] * 8
+    assert out["uncapped"] == [450, 900]
+
+
+def test_a_newer_request_ends_the_cold_wait_of_the_one_before(tmp_path: Path) -> None:
+    """The long wait belongs to the request on screen, not to every one ever made.
+
+    The five-minute auto-refresh, or a range change, starts a new request; the
+    old chain must stop polling at its next backoff rather than keep hitting the
+    server for an answer nothing will show.
+    """
+    body = _cold_compute_body() + """
+(async () => {
+  let newer = null;
+  onSleep = (count) => {
+    if (count !== 3) return;
+    replies = [() => Promise.resolve(reply[0].payload)];
+    newer = loadOverviewActiveTime(null, 'X', 'X');
+  };
+  const older = loadOverviewActiveTime(null, 'X', 'X');
+  await older;
+  await newer;
+  process.stdout.write(JSON.stringify({ attempts, status: overviewActiveTimeState.status }));
+})();
+"""
+    out = _run_node(tmp_path, "active-time-superseded.js", body)
+
+    # Three refused attempts from the first request, one answered by the second.
+    assert out == {"attempts": 4, "status": "ready"}
+
+
 def _loader_body() -> str:
     source = _source()
     functions = "\n".join(

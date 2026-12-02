@@ -2599,6 +2599,23 @@ def _opencode_role_clause(message_table: str) -> str:
     return "json_valid(m.data) AND json_extract(m.data, '$.role') = 'assistant'"
 
 
+def _opencode_role_expr(message_table: str) -> str:
+    """The row's role as a SELECT column, from where each table keeps it."""
+    if message_table == "session_message":
+        return "m.type"
+    return "json_extract(m.data, '$.role')"
+
+
+def _opencode_turn_or_prompt_clause(message_table: str) -> str:
+    """Assistant rows (the turns) and user rows (the prompts), in one pass.
+
+    Reading the prompts in a second query decoded every message row's JSON a
+    second time on each load, which on a 1 GB OpenCode database cost 0.2 s a
+    load. Same valid-JSON guard as _opencode_role_clause.
+    """
+    return f"json_valid(m.data) AND {_opencode_role_expr(message_table)} IN ('assistant', 'user')"
+
+
 # Flat (v1) field first, then nested (v2), with '' treated as missing: matches
 # ``_opencode_model_identity`` for every shape either schema writes (both
 # fields are always strings, so the helper's extra falsy cases cannot occur).
@@ -2954,14 +2971,29 @@ def _append_opencode_turn(
         raw["turns"][-1]["_done_ms"] = done_ms
 
 
+_OPENCODE_PROMPT_ID_CHUNK = 500
+
+
 def _opencode_prompt_times(
-    conn: sqlite3.Connection, message_table: str, *, json_ok: bool, extra_clause: str = ""
+    conn: sqlite3.Connection,
+    message_table: str,
+    *,
+    json_ok: bool,
+    session_ids: Iterable[Any],
+    until_ms: Optional[int] = None,
+    extra_clause: str = "",
 ) -> Optional[Dict[str, list[int]]]:
-    """User-message creation times per session, or None when SQL cannot pick them.
+    """User-message creation times for the loaded sessions, or None when SQL cannot pick them.
 
     The v2 table keeps the role in a plain column; the legacy table needs JSON1,
     so the raw loader (which exists for builds without it) collects them from
     the rows it already decodes instead.
+
+    Only the sessions the window loaded are read, and only up to the window's
+    end: _stamp_prompt_anchors takes a prompt only when it precedes a turn, and
+    every loaded turn is before ``until_ms``. Unscoped, this query decoded every
+    message row in the database on each load (0.2 s per call on a 1 GB OpenCode
+    database, three calls per /api/active-time).
     """
     if message_table == "session_message":
         clause = "m.type = 'user'"
@@ -2971,12 +3003,22 @@ def _opencode_prompt_times(
         return None
     if extra_clause:
         clause = f"{clause} AND {extra_clause}"
+    bound_args: list[int] = []
+    if until_ms is not None:
+        clause = f"{clause} AND m.time_created < ?"
+        bound_args.append(int(until_ms))
+    ids = sorted({str(session_id) for session_id in session_ids})
     times: Dict[str, list[int]] = {}
-    for session_id, created_ms in conn.execute(
-        f"SELECT m.session_id, m.time_created FROM {message_table} m WHERE {clause}"
-    ):
-        if created_ms:
-            times.setdefault(str(session_id), []).append(int(created_ms))
+    for start in range(0, len(ids), _OPENCODE_PROMPT_ID_CHUNK):
+        chunk = ids[start : start + _OPENCODE_PROMPT_ID_CHUNK]
+        placeholders = ",".join("?" * len(chunk))
+        for session_id, created_ms in conn.execute(
+            f"SELECT m.session_id, m.time_created FROM {message_table} m "
+            f"WHERE m.session_id IN ({placeholders}) AND {clause}",
+            [*chunk, *bound_args],
+        ):
+            if created_ms:
+                times.setdefault(str(session_id), []).append(int(created_ms))
     return times
 
 
@@ -3005,7 +3047,9 @@ def _load_opencode_sessions_scalar(
     try:
         message_table = _opencode_message_table(conn)
         session_table = _opencode_session_table(conn, message_table)
-        where_clause = _opencode_and_clause(window_clause, _opencode_role_clause(message_table))
+        where_clause = _opencode_and_clause(
+            window_clause, _opencode_turn_or_prompt_clause(message_table)
+        )
 
         session_cols = _sqlite_columns(conn, session_table)
         title_expr = "COALESCE(s.title, '')" if "title" in session_cols else "''"
@@ -3014,6 +3058,7 @@ def _load_opencode_sessions_scalar(
         cur.execute(
             f"""
             SELECT
+              {_opencode_role_expr(message_table)},
               m.id,
               COALESCE(s.id, m.session_id),
               COALESCE(s.directory, ''),
@@ -3047,7 +3092,9 @@ def _load_opencode_sessions_scalar(
         # still produce a turn (the token parser bills it — parity, rule 3 of
         # docs/local/20260825_sessions_logging_harness/SPEC_kilocode.md).
         turn_index_by_session: Dict[str, int] = {}
+        prompt_times: Dict[str, list[int]] = {}
         for (
+            role,
             message_id,
             session_id,
             directory,
@@ -3067,6 +3114,10 @@ def _load_opencode_sessions_scalar(
             recorded_cost,
             request_created, request_completed, request_error, request_finish,
         ) in cur.fetchall():
+            if role == "user":
+                if created_ms:
+                    prompt_times.setdefault(str(session_id), []).append(int(created_ms))
+                continue
             _append_opencode_turn(
                 sessions,
                 turn_index_by_session,
@@ -3092,9 +3143,16 @@ def _load_opencode_sessions_scalar(
                 billing_rule=billing_rule,
                 completed_ms=request_completed,
             )
-        _stamp_opencode_prompts(
-            sessions, _opencode_prompt_times(conn, message_table, json_ok=True) or {}
-        )
+        if since_ms is not None:
+            # A windowed read has the prompts inside the window from the pass
+            # above; the one that started a session's first in-window turn can
+            # sit before it. Dashboard reads are unwindowed and skip this.
+            earlier = _opencode_prompt_times(
+                conn, message_table, json_ok=True, session_ids=sessions, until_ms=since_ms
+            )
+            for session_id, times in (earlier or {}).items():
+                prompt_times.setdefault(session_id, []).extend(times)
+        _stamp_opencode_prompts(sessions, prompt_times)
         _attach_window_context(
             conn, sessions, since_ms, until_ms, role_filtered=True, message_table=message_table
         )
@@ -3152,8 +3210,9 @@ def _load_opencode_sessions_raw_json(
         )
         turn_index_by_session: Dict[str, int] = {}
         # The legacy table is read unfiltered here, so its user rows arrive in
-        # this same pass; v2 filters to assistant rows and asks separately.
-        prompt_times = _opencode_prompt_times(conn, message_table, json_ok=False) or {}
+        # this same pass; v2 filters to assistant rows and asks separately once
+        # the pass has said which sessions the window holds.
+        prompt_times: Dict[str, list[int]] = {}
         for message_id, session_id, directory, title, slug, worktree, created_ms, data_json in cur.fetchall():
             try:
                 data = json.loads(data_json)
@@ -3205,6 +3264,11 @@ def _load_opencode_sessions_raw_json(
                 if isinstance(data.get("time"), dict)
                 else None,
             )
+        v2_prompts = _opencode_prompt_times(
+            conn, message_table, json_ok=False, session_ids=sessions, until_ms=until_ms
+        )
+        for session_id, times in (v2_prompts or {}).items():
+            prompt_times.setdefault(session_id, []).extend(times)
         edge_prompts: Dict[str, int] = {}
         _attach_window_context(
             conn,
@@ -4616,7 +4680,15 @@ def _load_mimo_sessions_scalar(
         # otherwise anchor a native session's first turn.
         _stamp_opencode_prompts(
             sessions,
-            _opencode_prompt_times(conn, "message", json_ok=True, extra_clause=import_clause) or {},
+            _opencode_prompt_times(
+                conn,
+                "message",
+                json_ok=True,
+                session_ids=sessions,
+                until_ms=until_ms,
+                extra_clause=import_clause,
+            )
+            or {},
         )
         _attach_window_context(conn, sessions, since_ms, until_ms, role_filtered=True, extra_clause=import_clause)
     finally:

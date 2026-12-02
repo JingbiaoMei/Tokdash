@@ -1,6 +1,25 @@
 {
-  "current": "2.7.5",
+  "current": "2.7.6",
   "releases": [
+    {
+      "version": "2.7.6",
+      "date": "2026-12-02",
+      "sections": [
+        {
+          "type": "added",
+          "items": [
+            "Pricing DB 2.0.46 adds step-5, glm-5.4 and ergo-1.0. Existing model rates are unchanged."
+          ]
+        },
+        {
+          "type": "fixed",
+          "items": [
+            "The EST. agent time card keeps loading while its figures are built for the first time after an update, instead of showing \"Failed to load data\". The Sessions and Active columns in the tools table no longer stay at \"—\" until the next refresh.",
+            "Agent time loads faster again with OpenCode or Kilo Code history. 2.7.5 had made every read of it noticeably slower."
+          ]
+        }
+      ]
+    },
     {
       "version": "2.7.5",
       "date": "2026-11-28",

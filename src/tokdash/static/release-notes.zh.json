@@ -3,6 +3,11 @@
   "source": "release-notes.json",
   "comment": "简体中文更新日志。项与 release-notes.json 按下标一一对齐；未翻译的版本回落英文。",
   "releases": {
+    "2.7.7": {
+      "added": [
+        "定价数据库升级到 2.0.48，新增模型 minimax-m4、glm-5.3-flash:tee、deepseek-v4.1-flash-1017:tee、claude-mythos-5 和 qwen4-35b-a3b。既有模型的价格保持不变。"
+      ]
+    },
     "2.7.6": {
       "added": [
         "定价数据库升级到 2.0.46，新增模型 step-5、glm-5.4 和 ergo-1.0。既有模型的价格保持不变。"

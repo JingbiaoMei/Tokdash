@@ -7,6 +7,14 @@
   [CHANGELOG.md](https://github.com/JingbiaoMei/Tokdash/blob/main/docs/development/CHANGELOG.md)，本页面在每节末尾附上对应的 PR。
 - 未收录的版本表示尚未翻译，应用内同样回落英文。
 
+## 2.7.7 - 2026-12-05
+
+### 新增
+
+- 定价数据库升级到 2.0.48，新增模型 minimax-m4、glm-5.3-flash:tee、deepseek-v4.1-flash-1017:tee、claude-mythos-5 和 qwen4-35b-a3b。既有模型的价格保持不变。
+
+相关 PR：#304、#305
+
 ## 2.7.6 - 2026-12-02
 
 ### 新增

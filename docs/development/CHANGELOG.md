@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2.7.7 - 2026-12-05
+
+### Added
+
+- Pricing DB 2.0.48 adds `minimax-m4`, `glm-5.3-flash:tee`, `deepseek-v4.1-flash-1017:tee`, `claude-mythos-5` and `qwen4-35b-a3b`. Existing model rates are unchanged. (#304, #305)
+
 ## 2.7.6 - 2026-12-02
 
 ### Added

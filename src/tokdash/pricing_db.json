@@ -1,6 +1,6 @@
 {
-  "version": "2.0.47",
-  "lastUpdated": "2026-12-04T13:21:26Z",
+  "version": "2.0.48",
+  "lastUpdated": "2026-12-05T02:38:05Z",
   "note": "Comprehensive pricing database with all Moonshot, MiniMax, GLM, and OpenAI models from OpenRouter. Cache pricing estimated at 10% of input for cache_read, 100% of input for cache_write.",
   "aliases": {
     "Qwen/Qwen3.8-Flash-Next": "qwen3.8-flash",
@@ -1558,6 +1558,15 @@
       "note": "Fast mode, 2x standard claude-mythos-5.2 rates.",
       "source": "platform.claude.com/docs/en/about-claude/pricing"
     },
+    "claude-mythos-5": {
+      "provider": "anthropic",
+      "input": 10.0,
+      "output": 50.0,
+      "cache_read": 1.0,
+      "cache_write": 12.5,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/anthropic/claude-mythos-5"
+    },
     "_comment_deepseek": "=== DeepSeek Models ===",
     "deepseek-chat": {
       "provider": "deepseek",
@@ -2689,6 +2698,15 @@
       "cache_write": 1.78125,
       "unit": "per_million_tokens",
       "source": "openrouter.ai/qwen/qwen4-max"
+    },
+    "qwen4-35b-a3b": {
+      "provider": "qwen",
+      "input": 0.06,
+      "output": 0.36,
+      "cache_read": 0.003,
+      "cache_write": 0.06,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/qwen/qwen4-35b-a3b"
     },
     "_comment_meituan": "=== Meituan Models ===",
     "longcat-2.0": {

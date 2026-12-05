@@ -1,6 +1,6 @@
 {
-  "version": "2.0.46",
-  "lastUpdated": "2026-12-02T13:58:19Z",
+  "version": "2.0.47",
+  "lastUpdated": "2026-12-04T13:21:26Z",
   "note": "Comprehensive pricing database with all Moonshot, MiniMax, GLM, and OpenAI models from OpenRouter. Cache pricing estimated at 10% of input for cache_read, 100% of input for cache_write.",
   "aliases": {
     "Qwen/Qwen3.8-Flash-Next": "qwen3.8-flash",
@@ -256,6 +256,15 @@
       "unit": "per_million_tokens",
       "source": "openrouter.ai/minimax/minimax-m3.1-flash"
     },
+    "minimax-m4": {
+      "provider": "minimax",
+      "input": 0.8,
+      "output": 3.1,
+      "cache_read": 0.05,
+      "cache_write": 0.8,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/minimax/minimax-m4"
+    },
     "_comment_glm": "=== GLM / Z.ai Models ===",
     "glm-4-32b": {
       "provider": "z-ai",
@@ -445,6 +454,15 @@
       "cache_write": 1.4,
       "unit": "per_million_tokens",
       "source": "openrouter.ai/z-ai/glm-5.4"
+    },
+    "glm-5.3-flash:tee": {
+      "provider": "z-ai",
+      "input": 0.08,
+      "output": 0.5,
+      "cache_read": 0.012,
+      "cache_write": 0.08,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/z-ai/glm-5.3-flash:tee"
     },
     "_comment_openai": "=== OpenAI Models ===",
     "gpt-3.5-turbo": {
@@ -1729,6 +1747,15 @@
       "unit": "per_million_tokens",
       "source": "openrouter.ai/deepseek/deepseek-v4.1-flash-1017",
       "note": "Official price used (https://api-docs.deepseek.com/quick_start/pricing/)"
+    },
+    "deepseek-v4.1-flash-1017:tee": {
+      "provider": "deepseek",
+      "input": 0.3,
+      "output": 1.2,
+      "cache_read": 0.006,
+      "cache_write": 0.3,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/deepseek/deepseek-v4.1-flash-1017:tee"
     },
     "_comment_google": "=== Google Gemini Models ===",
     "gemini-2.5-flash": {

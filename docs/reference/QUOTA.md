@@ -145,7 +145,12 @@ Claude Code.
 
 - **MiniMax** accepts an `mmx` sign-in or Token Plan Subscription Key
   (`MINIMAX_TOKEN_PLAN_GLOBAL_KEY` / `MINIMAX_TOKEN_PLAN_CN_KEY`); a normal
-  pay-as-you-go key is not guaranteed to have Token Plan quota.
+  pay-as-you-go key is not guaranteed to have Token Plan quota. A MiniMax Code
+  (`mcode`) sign-in needs no API key, so its own OAuth store
+  (`~/.minimax/auth/<build>/<region>/mcode-public/auth.json`) is read as well and
+  queried on the Coding Plan endpoint MiniMax's own client uses. That token is
+  short-lived and is never refreshed: once it expires the card reports
+  `stale_token` until `mcode` refreshes the sign-in.
 - **Kimi** accepts a Kimi Code sign-in/key (`KIMI_API_KEY`), not a Moonshot Open
   Platform pay-as-you-go key.
 - **SuperGrok / Grok Build** quota requires the xAI OAuth sign-in in

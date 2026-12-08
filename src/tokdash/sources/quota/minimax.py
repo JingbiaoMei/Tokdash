@@ -26,12 +26,22 @@ class _Credential:
     base_url: str
     source: str
     expires_at: int | None = None
+    coding_plan: bool = False
 
 
 _REGION_BASE_URLS = {
     "global": "https://api.minimax.io",
     "cn": "https://api.minimaxi.com",
 }
+
+# MiniMax Code (`mcode`) signs in with the subscribed account instead of an API key, so
+# its own OAuth store is the only credential on that path. The endpoint, origins and
+# query mirror MiniMax's public client (MiniMax-AI/minimax-code,
+# packages/local-runtime-v2/src/service/subscription-quota/transport.ts); the response is
+# the same `model_remains` shape the Token Plan endpoint returns.
+_MCODE_RECORD_PREFIX = "com.minimax.mcode.oauth."
+_MCODE_REGIONS = {"cn": "cn", "en": "global", "global": "global"}
+_MCODE_QUERY = "business=Agent&device_platform=desktop"
 
 
 def _config_path():
@@ -48,6 +58,49 @@ def _read_config() -> dict[str, Any]:
 
 def _oauth_expiry(value: Any) -> int | None:
     return _parse_time(value)
+
+
+def _mcode_region(root) -> str | None:
+    """MiniMax Code's selected region, as ``preferences/mcode-region.json`` records it."""
+    try:
+        data = json.loads((root / "preferences" / "mcode-region.json").read_text(encoding="utf-8"))
+        selected = data["regions"]["prod"]
+    except Exception:
+        return None
+    return _MCODE_REGIONS.get(str(selected).lower())
+
+
+def _mcode_credentials(configured_region: str) -> list[_Credential]:
+    """MiniMax Code's own OAuth store, read-only and never refreshed.
+
+    ``<home>/auth/<build>/<region>/mcode-public/auth.json`` holds one record per sign-in,
+    keyed ``service\\0account`` (packages/oauth-core/src/credential-store/file-store.ts).
+    ``expiresAtMs`` is carried through so an expired sign-in reports ``stale_token``
+    instead of being polled with a dead token.
+    """
+    root = clientpaths.minimax_code_data_dir()
+    out: list[_Credential] = []
+    for path in sorted((root / "auth").glob("*/*/mcode-public/auth.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        records = data.get("records") if isinstance(data, dict) else None
+        if not isinstance(records, dict):
+            continue
+        region = _MCODE_REGIONS.get(path.parent.parent.name.lower()) or _mcode_region(root) or configured_region
+        for key, record in records.items():
+            if not isinstance(record, dict) or not str(key).split("\0", 1)[0].startswith(_MCODE_RECORD_PREFIX):
+                continue
+            token = str(record.get("accessToken") or "").strip()
+            if not token:
+                continue
+            expires_ms = record.get("expiresAtMs")
+            expires_at = int(expires_ms) // 1000 if isinstance(expires_ms, (int, float)) and expires_ms > 0 else None
+            out.append(
+                _Credential(token, region, _REGION_BASE_URLS[region], str(path), expires_at, True)
+            )
+    return out
 
 
 def _credentials() -> list[_Credential]:
@@ -110,6 +163,8 @@ def _credentials() -> list[_Credential]:
                 )
             )
 
+    out.extend(_mcode_credentials(configured_region))
+
     if quota_config.credential_scan_enabled():
         for candidate in discover_external_credentials("minimax"):
             out.append(
@@ -159,6 +214,12 @@ def _percent(remaining: Any) -> float | None:
 def _quota_url(base_url: str) -> str:
     base = base_url.rstrip("/")
     return f"{base}/token_plan/remains" if base.endswith("/v1") else f"{base}/v1/token_plan/remains"
+
+
+def _coding_plan_url(base_url: str) -> str:
+    base = base_url.rstrip("/")
+    path = "api/openplatform/coding_plan/remains" if base.endswith("/v1") else "v1/api/openplatform/coding_plan/remains"
+    return f"{base}/{path}?{_MCODE_QUERY}"
 
 
 def _bucket_label(name: str, label: str, window: str) -> str:
@@ -233,7 +294,7 @@ def collect_minimax_api_snapshots(*, opener=urllib.request.urlopen, now: int | N
         if credential.expires_at is not None and credential.expires_at <= captured_at:
             out.append(_status_snapshot("stale_token", captured_at, credential, {"error": "oauth_token_expired"}))
             continue
-        url = _quota_url(credential.base_url)
+        url = _coding_plan_url(credential.base_url) if credential.coding_plan else _quota_url(credential.base_url)
         if not endpoint_host_allowed(url, _ALLOWED_HOSTS):
             out.append(_status_snapshot("unavailable", captured_at, credential, {"error": "untrusted_endpoint"}))
             continue

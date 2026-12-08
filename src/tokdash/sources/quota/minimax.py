@@ -1,22 +1,36 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 from urllib.error import HTTPError
+import urllib.parse
 import urllib.request
 
 from ... import clientpaths
 from . import config as quota_config
 from .codex import _parse_time
-from .credential_sources import discover_external_credentials, endpoint_host_allowed
+from .credential_sources import discover_external_credentials, endpoint_host_allowed, minimax_code_auth_paths
 from .types import QuotaSnapshot
 
 # MiniMax's own global + mainland-China hosts. Exact host + HTTPS is required before the
 # bearer token is attached, so a crafted/misconfigured base_url can't exfiltrate it.
-_ALLOWED_HOSTS = frozenset({"api.minimax.io", "api.minimaxi.com", "www.minimax.io", "www.minimaxi.com"})
+_ALLOWED_HOSTS = frozenset(
+    {"api.minimax.io", "api.minimaxi.com", "www.minimax.io", "www.minimaxi.com", "platform.minimax.io"}
+)
+# Which backend a host serves. A credential's region label can be wrong (a key pointed at
+# the China host by ``MINIMAX_BASE_URL`` with no region set is labelled ``global``), and
+# the MiniMax Code fallback has to know which account a credential actually measured.
+_HOST_REGIONS = {
+    "api.minimax.io": "global",
+    "www.minimax.io": "global",
+    "platform.minimax.io": "global",
+    "api.minimaxi.com": "cn",
+    "www.minimaxi.com": "cn",
+}
 
 
 @dataclass(frozen=True)
@@ -35,12 +49,16 @@ _REGION_BASE_URLS = {
 }
 
 # MiniMax Code (`mcode`) signs in with the subscribed account instead of an API key, so
-# its own OAuth store is the only credential on that path. The endpoint, origins and
-# query mirror MiniMax's public client (MiniMax-AI/minimax-code,
-# packages/local-runtime-v2/src/service/subscription-quota/transport.ts); the response is
-# the same `model_remains` shape the Token Plan endpoint returns.
-_MCODE_RECORD_PREFIX = "com.minimax.mcode.oauth."
-_MCODE_REGIONS = {"cn": "cn", "en": "global", "global": "global"}
+# its own OAuth store is the only credential on that path. The path, query and response
+# shape follow MiniMax's public client (MiniMax-AI/minimax-code,
+# packages/local-runtime-v2/src/service/subscription-quota/transport.ts). That client's
+# production origins are www.minimaxi.com (cn) and platform.minimax.io (en). `cn` uses
+# api.minimaxi.com, which answered a production sign-in live; `en` has not been tested
+# against any host, so it uses the client's own production origin. Only the production
+# build is read: the client sends dev/test/staging sign-ins to a staging origin.
+_MCODE_BUILD = "prod"
+_MCODE_REGIONS = {"cn": "cn", "en": "global"}
+_MCODE_BASE_URLS = {"cn": "https://api.minimaxi.com", "global": "https://platform.minimax.io"}
 _MCODE_QUERY = "business=Agent&device_platform=desktop"
 
 
@@ -60,46 +78,81 @@ def _oauth_expiry(value: Any) -> int | None:
     return _parse_time(value)
 
 
-def _mcode_region(root) -> str | None:
-    """MiniMax Code's selected region, as ``preferences/mcode-region.json`` records it."""
+def _host_region(base_url: str) -> str | None:
+    try:
+        host = urllib.parse.urlsplit(base_url).hostname
+    except ValueError:
+        return None
+    return _HOST_REGIONS.get((host or "").lower())
+
+
+def _mcode_selected_region(root) -> str | None:
+    """The region directory MiniMax Code is signed in to, from ``preferences/mcode-region.json``.
+
+    Switching region signs in to the new region without signing out of the old one, and
+    only the selected region's token is refreshed from then on (packages/tui/src/auth/
+    application.ts, region-preference.ts). The other directory keeps a token that expired
+    and never comes back, so it must not be polled.
+    """
     try:
         data = json.loads((root / "preferences" / "mcode-region.json").read_text(encoding="utf-8"))
-        selected = data["regions"]["prod"]
     except Exception:
         return None
-    return _MCODE_REGIONS.get(str(selected).lower())
+    if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("regions"), dict):
+        return None
+    selected = data["regions"].get(_MCODE_BUILD)
+    return selected if selected in _MCODE_REGIONS else None
 
 
-def _mcode_credentials(configured_region: str) -> list[_Credential]:
+def _expiry_seconds(expires_ms: Any) -> int | None:
+    if isinstance(expires_ms, bool) or not isinstance(expires_ms, (int, float)):
+        return None
+    if not math.isfinite(expires_ms) or expires_ms <= 0:
+        return None
+    return int(expires_ms) // 1000
+
+
+def _mcode_credentials() -> list[_Credential]:
     """MiniMax Code's own OAuth store, read-only and never refreshed.
 
-    ``<home>/auth/<build>/<region>/mcode-public/auth.json`` holds one record per sign-in,
-    keyed ``service\\0account`` (packages/oauth-core/src/credential-store/file-store.ts).
-    ``expiresAtMs`` is carried through so an expired sign-in reports ``stale_token``
-    instead of being polled with a dead token.
+    ``<home>/auth/prod/<region>/mcode-public/auth.json`` holds records keyed
+    ``service\\0account`` (packages/oauth-core/src/namespace.ts,
+    credential-store/file-store.ts). Only the region the client has selected is read when
+    it has recorded one. One region is one account to the quota card, so a file holding
+    several sign-ins (the account part hashes the auth home's path, so one home reached by
+    two paths makes two) contributes its freshest. ``expiresAtMs`` is carried through so
+    an expired sign-in is never polled with a dead token.
     """
     root = clientpaths.minimax_code_data_dir()
+    selected = _mcode_selected_region(root)
     out: list[_Credential] = []
-    for path in sorted((root / "auth").glob("*/*/mcode-public/auth.json")):
+    for path in minimax_code_auth_paths():
+        region_dir = path.parent.parent.name
+        region = _MCODE_REGIONS.get(region_dir)
+        if region is None or (selected is not None and region_dir != selected):
+            continue
         try:
+            if not path.is_file():
+                continue
             data = json.loads(path.read_text(encoding="utf-8"))
         except Exception:
             continue
         records = data.get("records") if isinstance(data, dict) else None
         if not isinstance(records, dict):
             continue
-        region = _MCODE_REGIONS.get(path.parent.parent.name.lower()) or _mcode_region(root) or configured_region
+        service = f"com.minimax.mcode.oauth.{_MCODE_BUILD}.{region_dir}"
+        best: _Credential | None = None
         for key, record in records.items():
-            if not isinstance(record, dict) or not str(key).split("\0", 1)[0].startswith(_MCODE_RECORD_PREFIX):
+            if not isinstance(record, dict) or str(key).split("\0", 1)[0] != service:
                 continue
             token = str(record.get("accessToken") or "").strip()
             if not token:
                 continue
-            expires_ms = record.get("expiresAtMs")
-            expires_at = int(expires_ms) // 1000 if isinstance(expires_ms, (int, float)) and expires_ms > 0 else None
-            out.append(
-                _Credential(token, region, _REGION_BASE_URLS[region], str(path), expires_at, True)
-            )
+            expires_at = _expiry_seconds(record.get("expiresAtMs"))
+            if best is None or (expires_at or 0) > (best.expires_at or 0):
+                best = _Credential(token, region, _MCODE_BASE_URLS[region], str(path), expires_at, True)
+        if best is not None:
+            out.append(best)
     return out
 
 
@@ -165,7 +218,7 @@ def _credentials() -> list[_Credential]:
                 )
             )
 
-    out.extend(_mcode_credentials(configured_region))
+    out.extend(_mcode_credentials())
 
     if quota_config.credential_scan_enabled():
         for candidate in discover_external_credentials("minimax"):
@@ -285,58 +338,72 @@ def _snapshots_from_payload(payload: dict[str, Any], credential: _Credential, ca
     return out
 
 
+def _poll(credential: _Credential, captured_at: int, *, opener, timeout: float) -> list[QuotaSnapshot]:
+    """One credential's rows: its windows, or a single status row saying why there are none."""
+    if credential.expires_at is not None and credential.expires_at <= captured_at:
+        return [_status_snapshot("stale_token", captured_at, credential, {"error": "oauth_token_expired"})]
+    url = _coding_plan_url(credential.base_url) if credential.coding_plan else _quota_url(credential.base_url)
+    if not endpoint_host_allowed(url, _ALLOWED_HOSTS):
+        return [_status_snapshot("unavailable", captured_at, credential, {"error": "untrusted_endpoint"})]
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {credential.token}",
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "User-Agent": "tokdash/minimax-quota",
+        },
+    )
+    try:
+        with opener(req, timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError("response is not a JSON object")
+        base_resp = payload.get("base_resp") if isinstance(payload.get("base_resp"), dict) else {}
+        # The Coding Plan endpoint may report a business error as `statusInfo.code`
+        # instead, which MiniMax's own client checks as well.
+        status_info = payload.get("statusInfo") if isinstance(payload.get("statusInfo"), dict) else {}
+        status_code = int(base_resp.get("status_code") or status_info.get("code") or 0)
+        if status_code != 0:
+            status = "stale_token" if status_code == 1004 else "fetch_error"
+            error = base_resp.get("status_msg") or status_info.get("message") or f"status_code_{status_code}"
+            return [_status_snapshot(status, captured_at, credential, {"error": error})]
+        snapshots = _snapshots_from_payload(payload, credential, captured_at)
+        return snapshots or [_status_snapshot("unavailable", captured_at, credential, {"error": "no_limits"})]
+    except HTTPError as exc:
+        status = "stale_token" if exc.code in {401, 403} else "fetch_error"
+        return [_status_snapshot(status, captured_at, credential, {"error": f"HTTP {exc.code}: {exc.reason}"})]
+    except Exception as exc:
+        return [_status_snapshot("fetch_error", captured_at, credential, {"error": str(exc)})]
+
+
 def collect_minimax_api_snapshots(*, opener=urllib.request.urlopen, now: int | None = None, timeout: float = 15.0) -> list[QuotaSnapshot]:
     captured_at = int(now if now is not None else datetime.now(timezone.utc).timestamp())
     credentials = _credentials()
     if not credentials:
         return [_status_snapshot("unavailable", captured_at, None, {"error": "credentials_not_found"})]
 
-    out: list[QuotaSnapshot] = []
     # A MiniMax Code sign-in is a fallback, not a second reading of an account another
     # credential already measures. Its token lives about 1.5 hours and Tokdash never
-    # refreshes it, so once `mcode` is closed it sits expired. Polled beside a working
-    # Token Plan key or `mmx` sign-in for the same region (which is the account), it would
-    # file a `stale_token` row at the same instant as that credential's windows, and the
-    # card would warn for as long as `mcode` stays closed while its meters read fine. So
-    # it is polled last, and only for a region no other credential answered.
+    # refreshes it, so once `mcode` is closed it sits expired. So it is polled last, and:
+    # - for a region another credential answered, not at all. Its expired token would
+    #   file a `stale_token` row at the same instant as that credential's windows, and
+    #   the card would ask for a new sign-in while its meters read fine.
+    # - for a region another credential tried and failed, only its windows are kept. Its
+    #   own failure row would share the other credential's storage key and overwrite that
+    #   real error (an unpaid plan, a revoked key) with "sign in again".
+    # Regions are read off the host a credential actually asked, not its label.
+    out: list[QuotaSnapshot] = []
+    tried: set[str] = set()
     answered: set[str] = set()
     for credential in sorted(credentials, key=lambda c: c.coding_plan):
-        if credential.coding_plan and credential.region in answered:
+        region = _host_region(credential.base_url) or credential.region
+        if credential.coding_plan and region in answered:
             continue
-        if credential.expires_at is not None and credential.expires_at <= captured_at:
-            out.append(_status_snapshot("stale_token", captured_at, credential, {"error": "oauth_token_expired"}))
-            continue
-        url = _coding_plan_url(credential.base_url) if credential.coding_plan else _quota_url(credential.base_url)
-        if not endpoint_host_allowed(url, _ALLOWED_HOSTS):
-            out.append(_status_snapshot("unavailable", captured_at, credential, {"error": "untrusted_endpoint"}))
-            continue
-        req = urllib.request.Request(
-            url,
-            headers={
-                "Authorization": f"Bearer {credential.token}",
-                "Accept": "application/json",
-                "Content-Type": "application/json",
-                "User-Agent": "tokdash/minimax-quota",
-            },
-        )
-        try:
-            with opener(req, timeout=timeout) as resp:
-                payload = json.loads(resp.read().decode("utf-8"))
-            if not isinstance(payload, dict):
-                raise ValueError("response is not a JSON object")
-            base_resp = payload.get("base_resp") if isinstance(payload.get("base_resp"), dict) else {}
-            status_code = int(base_resp.get("status_code") or 0)
-            if status_code != 0:
-                status = "stale_token" if status_code == 1004 else "fetch_error"
-                out.append(_status_snapshot(status, captured_at, credential, {"error": base_resp.get("status_msg") or f"status_code_{status_code}"}))
-                continue
-            snapshots = _snapshots_from_payload(payload, credential, captured_at)
-            if snapshots:
-                answered.add(credential.region)
-            out.extend(snapshots or [_status_snapshot("unavailable", captured_at, credential, {"error": "no_limits"})])
-        except HTTPError as exc:
-            status = "stale_token" if exc.code in {401, 403} else "fetch_error"
-            out.append(_status_snapshot(status, captured_at, credential, {"error": f"HTTP {exc.code}: {exc.reason}"}))
-        except Exception as exc:
-            out.append(_status_snapshot("fetch_error", captured_at, credential, {"error": str(exc)}))
+        snapshots = _poll(credential, captured_at, opener=opener, timeout=timeout)
+        windows = [s for s in snapshots if s.status == "ok"]
+        out.extend(windows if credential.coding_plan and region in tried else snapshots)
+        tried.add(region)
+        if windows:
+            answered.add(region)
     return out

@@ -104,11 +104,13 @@ def _mcode_credentials(configured_region: str) -> list[_Credential]:
 
 
 def _credentials() -> list[_Credential]:
-    """Resolve static Token Plan keys first, then the mmx CLI credential.
+    """Resolve static Token Plan keys first, then the mmx CLI credential, then MiniMax Code.
 
     MiniMax runs separate global and mainland-China backends. Region-specific
     environment variables may therefore intentionally produce two accounts.
     The generic ``MINIMAX_API_KEY`` follows mmx's selected/configured region.
+    MiniMax Code sign-ins are only a per-region fallback; see
+    ``collect_minimax_api_snapshots``.
     """
     cfg = _read_config()
     configured_region = str(os.environ.get("MINIMAX_REGION") or cfg.get("region") or "global").lower()
@@ -290,7 +292,17 @@ def collect_minimax_api_snapshots(*, opener=urllib.request.urlopen, now: int | N
         return [_status_snapshot("unavailable", captured_at, None, {"error": "credentials_not_found"})]
 
     out: list[QuotaSnapshot] = []
-    for credential in credentials:
+    # A MiniMax Code sign-in is a fallback, not a second reading of an account another
+    # credential already measures. Its token lives about 1.5 hours and Tokdash never
+    # refreshes it, so once `mcode` is closed it sits expired. Polled beside a working
+    # Token Plan key or `mmx` sign-in for the same region (which is the account), it would
+    # file a `stale_token` row at the same instant as that credential's windows, and the
+    # card would warn for as long as `mcode` stays closed while its meters read fine. So
+    # it is polled last, and only for a region no other credential answered.
+    answered: set[str] = set()
+    for credential in sorted(credentials, key=lambda c: c.coding_plan):
+        if credential.coding_plan and credential.region in answered:
+            continue
         if credential.expires_at is not None and credential.expires_at <= captured_at:
             out.append(_status_snapshot("stale_token", captured_at, credential, {"error": "oauth_token_expired"}))
             continue
@@ -319,6 +331,8 @@ def collect_minimax_api_snapshots(*, opener=urllib.request.urlopen, now: int | N
                 out.append(_status_snapshot(status, captured_at, credential, {"error": base_resp.get("status_msg") or f"status_code_{status_code}"}))
                 continue
             snapshots = _snapshots_from_payload(payload, credential, captured_at)
+            if snapshots:
+                answered.add(credential.region)
             out.extend(snapshots or [_status_snapshot("unavailable", captured_at, credential, {"error": "no_limits"})])
         except HTTPError as exc:
             status = "stale_token" if exc.code in {401, 403} else "fetch_error"

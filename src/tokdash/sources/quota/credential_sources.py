@@ -387,6 +387,15 @@ def discover_external_credentials(provider: str | None = None) -> list[Credentia
     return deduped
 
 
+def minimax_code_auth_paths() -> list[Path]:
+    """MiniMax Code's production OAuth stores: ``<home>/auth/prod/<region>/mcode-public/auth.json``.
+
+    Only the production build: MiniMax's client sends dev/test/staging sign-ins to a
+    staging origin, never to the hosts Tokdash polls.
+    """
+    return sorted((clientpaths.minimax_code_data_dir() / "auth").glob("prod/*/mcode-public/auth.json"))
+
+
 def discover_provider_sources() -> dict[str, list[str]]:
     """Return non-secret provider/source labels for consented onboarding UI."""
     found: dict[str, set[str]] = {}
@@ -398,7 +407,7 @@ def discover_provider_sources() -> dict[str, list[str]]:
         "codex": [clientpaths.codex_home() / "auth.json"],
         "claude": [clientpaths.claude_config_dir() / ".credentials.json"],
         "antigravity": clientpaths.antigravity_oauth_token_paths(),
-        "minimax": [clientpaths.minimax_cli_root() / "config.json"],
+        "minimax": [clientpaths.minimax_cli_root() / "config.json", *minimax_code_auth_paths()],
         "kimi": [root / "config.toml" for root in clientpaths.kimi_roots()]
         + [root / "credentials" / "kimi-code.json" for root in clientpaths.kimi_roots()],
         "grok": [clientpaths.grok_home() / "auth.json"],

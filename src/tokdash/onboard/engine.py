@@ -2106,7 +2106,7 @@ def _quota_setup_wizard() -> None:
 
     print("\n  Local credential access is separate from provider network consent.")
     print("  If allowed, Tokdash may read only these credential/config stores:")
-    print("    - native Codex, Claude, Antigravity, mmx, Kimi Code, Grok, ZCode, and Command Code auth/config files")
+    print("    - native Codex, Claude, Antigravity, mmx, MiniMax Code, Kimi Code, Grok, ZCode, and Command Code auth/config files")
     print("    - OpenCode auth.json plus its global provider config")
     print("    - CC Switch's providers table, opened read-only")
     print("  Tokdash never reads provider logs, shell profiles, or arbitrary referenced files.")
@@ -2149,7 +2149,7 @@ def _quota_setup_wizard() -> None:
             ("codex_api", "Codex", "fresher than local logs; adds reset credits"),
             ("claude_api", "Claude Code", "required for any Claude quota data"),
             ("antigravity_api", "Antigravity", "required for any Antigravity quota data"),
-            ("minimax_api", "MiniMax", "requires a Token Plan key or mmx sign-in"),
+            ("minimax_api", "MiniMax", "requires a Token Plan key, or an mmx or MiniMax Code sign-in"),
             ("kimi_api", "Kimi Code", "requires a Kimi Code key or sign-in"),
             ("grok_api", "Grok Build", "requires xAI OAuth; API keys cannot read this quota"),
             ("zai_api", "Z.ai Coding Plan", "requires a Coding Plan key from ZCode or a supported tool"),

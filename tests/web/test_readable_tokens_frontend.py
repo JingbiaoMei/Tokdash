@@ -173,7 +173,7 @@ def test_readable_token_switch_markup_and_tooltip_contract() -> None:
     source = INDEX_HTML.read_text(encoding="utf-8")
     compact = "".join(source.split())
     panel_start = source.index('id="settingsPanel"')
-    panel_end = source.index("theme-config.js")  # panel markup ends right before the app scripts
+    panel_end = source.index("tokdashPath('/static/theme-config.js')")  # panel markup ends right before the app scripts
     assert panel_start < source.index('id="readableTokensToggle"') < panel_end
     assert "#totalTokens:hover+.overview-token-exact-tooltip" not in compact
     assert ".overview-token-value-wrap:hover.overview-token-exact-tooltip" in compact
@@ -487,7 +487,7 @@ def test_the_settings_panel_opens_closes_and_hands_focus_back(tmp_path: Path) ->
 def test_settings_panel_groups_display_and_install_controls() -> None:
     source = INDEX_HTML.read_text(encoding="utf-8")
     panel_start = source.index('id="settingsPanel"')
-    panel_end = source.index("theme-config.js")  # panel markup ends right before the app scripts
+    panel_end = source.index("tokdashPath('/static/theme-config.js')")  # panel markup ends right before the app scripts
     overview_start = source.index('id="overview-content"')
 
     # PR #110 turned the header-anchored panel into a centered modal opened from the
@@ -498,7 +498,7 @@ def test_settings_panel_groups_display_and_install_controls() -> None:
     assert 'aria-labelledby="settingsPanelTitle"' in source
     for control_id in (
         "langToggle",
-        "themeToggle",
+        "themeModeSelect",
         "styleThemeSelect",
         "readableTokensToggle",
         "installBtn",

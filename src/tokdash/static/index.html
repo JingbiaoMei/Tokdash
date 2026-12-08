@@ -29,6 +29,41 @@
     document.write(`<link rel="manifest" href="${window.tokdashAssetWithBase('/manifest.webmanifest')}" />`);
     document.write(`<link rel="icon" href="${window.tokdashPath('/static/icons/icon-192.png')}" sizes="192x192" />`);
   </script>
+  <script>
+    // Light/dark mode. The preference is "system", "light" or "dark"; no stored value
+    // means "system", so the dashboard follows the OS until someone picks a side and
+    // goes back to following it when they choose System again. These run here, before
+    // the body exists: the parser paints the body markup while it waits on
+    // theme-config.js, so setting .dark only from the app script flashed the light
+    // theme at every dark-mode user. The app script calls the same functions.
+    const THEME_PREFERENCES = ['system', 'light', 'dark'];
+
+    function getThemePreference() {
+      try {
+        const stored = localStorage.getItem('tokdash-theme');
+        return THEME_PREFERENCES.includes(stored) ? stored : 'system';
+      } catch (_) {
+        return 'system';
+      }
+    }
+
+    function getSystemTheme() {
+      if (window.matchMedia) {
+        if (window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
+        if (window.matchMedia('(prefers-color-scheme: light)').matches) return 'light';
+      }
+      // An engine that reports neither predates prefers-color-scheme; the clock is the
+      // only signal left. Every current browser answers one of the two queries above.
+      const hour = new Date().getHours();
+      return hour >= 19 || hour < 7 ? 'dark' : 'light';
+    }
+
+    function resolveTheme(preference) {
+      return preference === 'light' || preference === 'dark' ? preference : getSystemTheme();
+    }
+
+    document.documentElement.classList.toggle('dark', resolveTheme(getThemePreference()) === 'dark');
+  </script>
 
   <!-- Fonts (Design System: Fira Code / Fira Sans, plus Noto Sans SC so Han
        glyphs have a face to land on). Inter and Plus Jakarta Sans were still
@@ -832,7 +867,6 @@
     .settings-panel-body { display: grid; gap: 0; padding-top: 12px; }
     .settings-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px; align-items: center; min-height: 48px; }
     .settings-label { color: var(--color-muted); font-size: 11px; font-weight: 700; }
-    .settings-control-button { min-width: 72px; min-height: 32px; padding: 5px 9px; gap: 6px; border-radius: 8px; font-size: 11px; }
     .settings-select { min-width: 142px; min-height: 34px; padding-block: 5px; }
     .settings-install { display: flex; width: 100%; min-height: 36px; margin-top: 2px; padding: 7px 10px; gap: 7px; font-size: 11px; }
     .servers-settings { padding-bottom: 16px; }
@@ -6571,14 +6605,14 @@
                         <option value="pt">Português</option>
                       </select>
                     </div>
-                    <div class="settings-row">
+                    <label class="settings-row" for="themeModeSelect">
                       <span class="settings-label" data-i18n="colorMode">Light / dark</span>
-                      <button id="themeToggle" class="btn btn-ghost settings-control-button" type="button" aria-label="Toggle theme">
-                        <svg id="themeIconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        <svg id="themeIconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="display:none;"><circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="2"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                        <span id="themeModeLabel">Light</span>
-                      </button>
-                    </div>
+                      <select id="themeModeSelect" class="ui-input settings-select" data-i18n-aria="colorMode" aria-label="Light / dark">
+                        <option value="system" data-i18n="themeSystem">System</option>
+                        <option value="light" data-i18n="themeLight">Light</option>
+                        <option value="dark" data-i18n="themeDark">Dark</option>
+                      </select>
+                    </label>
                     <label class="settings-row" for="styleThemeSelect">
                       <span class="settings-label" data-i18n="styleTheme">Style</span>
                       <select id="styleThemeSelect" class="ui-input style-select settings-select" data-i18n-aria="styleTheme" aria-label="Style">
@@ -7666,6 +7700,7 @@
         colorMode: 'Light / dark',
         themeLight: 'Light',
         themeDark: 'Dark',
+        themeSystem: 'System',
         install: 'Install',
         installApp: 'Install Tokdash as an app',
         styleTheme: 'Style',
@@ -8460,6 +8495,7 @@
         colorMode: '明暗模式',
         themeLight: '浅色',
         themeDark: '深色',
+        themeSystem: '跟随系统',
         install: '安装',
         installApp: '将 Tokdash 安装为应用',
         styleTheme: '样式',
@@ -9255,6 +9291,7 @@
         colorMode: 'ライト / ダーク',
         themeLight: 'ライト',
         themeDark: 'ダーク',
+        themeSystem: 'システム',
         install: 'インストール',
         installApp: 'Tokdash をアプリとしてインストール',
         styleTheme: 'スタイル',
@@ -10050,6 +10087,7 @@
         colorMode: '라이트 / 다크',
         themeLight: '라이트',
         themeDark: '다크',
+        themeSystem: '시스템',
         install: '설치',
         installApp: 'Tokdash를 앱으로 설치',
         styleTheme: '스타일',
@@ -10845,6 +10883,7 @@
         colorMode: 'Claro / oscuro',
         themeLight: 'Claro',
         themeDark: 'Oscuro',
+        themeSystem: 'Sistema',
         install: 'Instalar',
         installApp: 'Instalar Tokdash como aplicación',
         styleTheme: 'Estilo',
@@ -11640,6 +11679,7 @@
         colorMode: 'Claro / escuro',
         themeLight: 'Claro',
         themeDark: 'Escuro',
+        themeSystem: 'Sistema',
         install: 'Instalar',
         installApp: 'Instalar o Tokdash como aplicativo',
         styleTheme: 'Estilo',
@@ -12597,11 +12637,10 @@
     }
 
     function syncThemeModeControl() {
-      const label = document.getElementById('themeModeLabel');
-      const toggle = document.getElementById('themeToggle');
-      const labelKey = isDark() ? 'themeDark' : 'themeLight';
-      if (label) label.textContent = t(labelKey);
-      if (toggle) toggle.setAttribute('aria-label', `${t('colorMode')}: ${t(labelKey)}`);
+      // The select shows the preference, not the resolved mode: "System" stays selected
+      // while the OS flips between light and dark underneath it.
+      const select = document.getElementById('themeModeSelect');
+      if (select) select.value = getThemePreference();
     }
 
     function fitOverviewKpis() {
@@ -12765,24 +12804,12 @@
       return document.documentElement.classList.contains('dark');
     }
 
-    function getAutoTheme() {
-      if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
-      const hour = new Date().getHours();
-      return hour >= 19 || hour < 7 ? 'dark' : 'light';
-    }
-
     const VALID_STYLE_THEMES = [...(THEME_CONFIG.validStyleThemes || ['classic', 'elevated'])];
 
     function getDefaultStyleTheme() {
       const stored = localStorage.getItem('tokdash-style-theme');
       if (VALID_STYLE_THEMES.includes(stored)) return stored;
       return 'paper';
-    }
-
-    function getDefaultTheme() {
-      const stored = localStorage.getItem('tokdash-theme');
-      if (stored === 'dark' || stored === 'light') return stored;
-      return getAutoTheme();
     }
 
     function applyStyleTheme(theme) {
@@ -12796,12 +12823,23 @@
       if (themeMeta) themeMeta.content = getThemeMetaColor(normalized, isDark());
     }
 
-    // Quick toggle for the header button (defined inline; js/main.js is not loaded)
-    function toggleThemeQuick() {
-      const next = isDark() ? 'light' : 'dark';
-      localStorage.setItem('tokdash-theme', next);
-      applyTheme(next);
+    // getThemePreference, getSystemTheme and resolveTheme live in the <head> script,
+    // which applies the mode before first paint.
+    function setThemePreference(preference) {
+      const next = THEME_PREFERENCES.includes(preference) ? preference : 'system';
+      try {
+        if (next === 'system') localStorage.removeItem('tokdash-theme');
+        else localStorage.setItem('tokdash-theme', next);
+      } catch (_) { /* storage blocked: the choice still applies to this page */ }
+      applyTheme(resolveTheme(next));
       rerenderPresentation();
+    }
+
+    // Quick toggle for the header button (defined inline; js/main.js is not loaded).
+    // It pins the opposite of what is on screen; Settings > Light / dark > System
+    // hands the choice back to the OS.
+    function toggleThemeQuick() {
+      setThemePreference(isDark() ? 'light' : 'dark');
     }
 
     function applyTheme(theme) {
@@ -12812,8 +12850,9 @@
       syncProfileMilestonePalette();
       const themeMeta = document.querySelector('meta[name="theme-color"]');
       if (themeMeta) themeMeta.content = getThemeMetaColor(uiTheme, dark);
-      const moon = document.getElementById('themeIconMoon');
-      const sun = document.getElementById('themeIconSun');
+      // The header button shows where a click goes: the moon in light, the sun in dark.
+      const moon = document.getElementById('themeQuickMoon');
+      const sun = document.getElementById('themeQuickSun');
       if (moon) moon.style.display = dark ? 'none' : '';
       if (sun) sun.style.display = dark ? '' : 'none';
       syncThemeModeControl();
@@ -30183,7 +30222,7 @@
     }
 
     applyStyleTheme(getDefaultStyleTheme());
-    applyTheme(getDefaultTheme());
+    applyTheme(resolveTheme(getThemePreference()));
     applyI18n();
     initServerSettings();
     initQuotaRangeSelect();
@@ -30200,32 +30239,25 @@
       rerenderPresentation();
     });
 
-    document.getElementById('themeToggle').addEventListener('click', () => {
-      const next = isDark() ? 'light' : 'dark';
-      localStorage.setItem('tokdash-theme', next);
+    document.getElementById('themeModeSelect').addEventListener('change', (event) => {
+      setThemePreference(event.target.value);
+    });
+
+    // An OS appearance change reaches the page only while the preference is System.
+    function followSystemTheme() {
+      if (getThemePreference() !== 'system') return;
+      const next = getSystemTheme();
+      if ((next === 'dark') === isDark()) return;
       applyTheme(next);
       rerenderPresentation();
-    });
+    }
 
     const themeMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
     if (themeMedia && typeof themeMedia.addEventListener === 'function') {
-      themeMedia.addEventListener('change', () => {
-        if (!localStorage.getItem('tokdash-theme')) {
-          applyTheme(getAutoTheme());
-          rerenderPresentation();
-        }
-      });
+      themeMedia.addEventListener('change', followSystemTheme);
+    } else if (themeMedia && typeof themeMedia.addListener === 'function') {
+      themeMedia.addListener(followSystemTheme); // Safari before 14
     }
-
-    setInterval(() => {
-      if (!localStorage.getItem('tokdash-theme')) {
-        const autoTheme = getAutoTheme();
-        if ((autoTheme === 'dark') !== isDark()) {
-          applyTheme(autoTheme);
-          rerenderPresentation();
-        }
-      }
-    }, 5 * 60 * 1000);
 
     const langSelectEl = document.getElementById('langToggle');
     langSelectEl.addEventListener('change', () => {

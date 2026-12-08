@@ -1,6 +1,6 @@
 {
-  "version": "2.0.48",
-  "lastUpdated": "2026-12-05T02:38:05Z",
+  "version": "2.0.49",
+  "lastUpdated": "2026-12-08T04:46:12Z",
   "note": "Comprehensive pricing database with all Moonshot, MiniMax, GLM, and OpenAI models from OpenRouter. Cache pricing estimated at 10% of input for cache_read, 100% of input for cache_write.",
   "aliases": {
     "Qwen/Qwen3.8-Flash-Next": "qwen3.8-flash",
@@ -463,6 +463,24 @@
       "cache_write": 0.08,
       "unit": "per_million_tokens",
       "source": "openrouter.ai/z-ai/glm-5.3-flash:tee"
+    },
+    "glm-5.1:tee": {
+      "provider": "z-ai",
+      "input": 0.85,
+      "output": 2.75,
+      "cache_read": 0.085,
+      "cache_write": 0.85,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/z-ai/glm-5.1:tee"
+    },
+    "glm-5.2:tee": {
+      "provider": "z-ai",
+      "input": 0.55,
+      "output": 1.75,
+      "cache_read": 0.055,
+      "cache_write": 0.55,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/z-ai/glm-5.2:tee"
     },
     "_comment_openai": "=== OpenAI Models ===",
     "gpt-3.5-turbo": {
@@ -2708,6 +2726,15 @@
       "unit": "per_million_tokens",
       "source": "openrouter.ai/qwen/qwen4-35b-a3b"
     },
+    "qwen4-35b-a3b:tee": {
+      "provider": "qwen",
+      "input": 0.039,
+      "output": 0.29,
+      "cache_read": 0.002925,
+      "cache_write": 0.039,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/qwen/qwen4-35b-a3b:tee"
+    },
     "_comment_meituan": "=== Meituan Models ===",
     "longcat-2.0": {
       "provider": "meituan",
@@ -3003,6 +3030,15 @@
       "cache_write": 1.13,
       "unit": "per_million_tokens",
       "source": "openrouter.ai/baidu/ernie-light-dt-1.0-intl"
+    },
+    "ernie-5.5-flash-preview": {
+      "provider": "baidu",
+      "input": 0.28,
+      "output": 1.13,
+      "cache_read": 0.028,
+      "cache_write": 0.28,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/baidu/ernie-5.5-flash-preview"
     },
     "_comment_mistral": "=== Mistral Models ===",
     "codestral-2508": {
@@ -3514,6 +3550,15 @@
       "cache_write": 0.083333,
       "unit": "per_million_tokens",
       "source": "openrouter.ai/google/gemini-4-neon"
+    },
+    "gemma-4-26b-a4b-it:tee": {
+      "provider": "google",
+      "input": 0.045,
+      "output": 0.165,
+      "cache_read": 0.0045,
+      "cache_write": 0.045,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/google/gemma-4-26b-a4b-it:tee"
     },
     "_comment_meta": "=== Meta Models ===",
     "llama-3.1-70b-instruct": {

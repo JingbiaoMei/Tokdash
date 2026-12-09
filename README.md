@@ -91,6 +91,8 @@ needed, registers a local service, and prints the dashboard URL —
 [Install & run](#install--run); prefer to look around first? The
 [live demo](https://tokdash.github.io/demo/) runs on the real UI.
 
+If the shell answers `tokdash setup` with `tokdash: command not found`, pipx's command folder is not on your `PATH` yet: run `pipx ensurepath`, open a new terminal, and run `tokdash setup` again.
+
 ## One package, four views
 
 One local package, one local data index — and four ways to read it. Every surface
@@ -327,6 +329,12 @@ Recommended isolated install:
 
 ```bash
 pipx install tokdash
+```
+
+pipx puts the `tokdash` command in `~/.local/bin`. If pipx warns that this folder is not on your `PATH`, or the shell says `tokdash: command not found`, add it once and open a new terminal:
+
+```bash
+pipx ensurepath
 ```
 
 If you do not use pipx:

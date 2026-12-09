@@ -7,6 +7,21 @@
   [CHANGELOG.md](https://github.com/JingbiaoMei/Tokdash/blob/main/docs/development/CHANGELOG.md)，本页面在每节末尾附上对应的 PR。
 - 未收录的版本表示尚未翻译，应用内同样回落英文。
 
+## 2.7.8 - 2026-12-09
+
+### 新增
+
+- MiniMax 配额卡片现在可以从 MiniMax Code 的登录状态读取 M Plan 用量，机器上没有 MiniMax API 密钥或 mmx 登录时也能显示。Tokdash 不会刷新这份登录凭据：MiniMax Code 关闭太久、凭据过期后，卡片会提示登录已过期，重新打开 MiniMax Code 即可恢复。
+- 设置中新增“跟随系统 / 浅色 / 深色”主题选项。“跟随系统”会随操作系统的外观一起切换；之前手动选过的主题会一直保留，直到你改选“跟随系统”。
+- 定价数据库升级到 2.0.49，新增模型 glm-5.1:tee、glm-5.2:tee、qwen4-35b-a3b:tee、ernie-5.5-flash-preview 和 gemma-4-26b-a4b-it:tee。既有模型的价格保持不变。
+
+### 修复
+
+- 操作系统设为浅色时，仪表盘不再在晚间自动变为深色。
+- 深色模式下，页面加载时不再先闪一下浅色；顶部的主题按钮在深色模式下也会显示太阳图标。
+
+相关 PR：#307、#309、#308
+
 ## 2.7.7 - 2026-12-05
 
 ### 新增

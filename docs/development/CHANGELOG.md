@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2.7.8 - 2026-12-09
+
+### Added
+
+- MiniMax quota can come from a MiniMax Code sign-in, so a machine whose only MiniMax client is MiniMax Code shows its M Plan usage. The documented Token Plan endpoint rejects MiniMax Code's OAuth token with status 1004, so Tokdash reads the client's sign-in read-only and queries the Coding Plan endpoint the client itself uses. The token is never refreshed: a sign-in that expired while MiniMax Code was closed reports `stale_token`. MiniMax Code is a per-region fallback, polled only for a region that no Token Plan key or `mmx` sign-in answered, and only for the region selected in MiniMax Code's preferences. (#307, closes #306, thanks @wangfh5)
+- Settings has a System / Light / Dark theme select. System, the default, follows the operating system's appearance and switches live when it changes. The dashboard used to follow the OS only until either theme toggle was clicked, which stored a fixed light or dark that only clearing site data undid. A theme picked that way stays until System is chosen. (#309)
+- Pricing DB 2.0.49 adds `glm-5.1:tee`, `glm-5.2:tee`, `qwen4-35b-a3b:tee`, `ernie-5.5-flash-preview` and `gemma-4-26b-a4b-it:tee`. Existing model rates are unchanged. (#308)
+
+### Fixed
+
+- The automatic theme no longer turns the dashboard dark from 19:00 to 07:00 when the OS is set to light. The clock fallback now applies only when the browser answers neither `prefers-color-scheme` query, and the five-minute timer that flipped it is gone. (#309)
+- The theme is resolved before first paint, so a dark dashboard no longer paints light while its scripts load. The header's theme button shows the sun in dark mode; it always showed the moon. (#309)
+
 ## 2.7.7 - 2026-12-05
 
 ### Added

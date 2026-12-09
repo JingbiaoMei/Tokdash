@@ -77,6 +77,7 @@ from .sessions import (
 PRICING_DB_PATH = Path(__file__).parent / "pricing_db.json"
 logger = logging.getLogger(__name__)
 BASE_PATH_PLACEHOLDER = "__TOKDASH_BASE_PATH__"
+SETUP_LANG_PLACEHOLDER = "__TOKDASH_SETUP_LANG__"
 SUPPORTED_BASE_PATHS = ("/tokdash",)
 ACTIVITY_INSIGHTS_CACHE_KEY = "activity_insights_v1"
 
@@ -2706,6 +2707,16 @@ def get_session_speed(tool: str, session_id: str, date_from: Optional[str] = Non
 # busy in a multi-second compute; keeping these (and /health) async means the
 # dashboard shell, manifest, service worker, and the liveness probe stay responsive
 # regardless. They do only trivial, near-instant file I/O.
+def _setup_language() -> str:
+    """The language `tokdash setup` saved, or "" (the dashboard then follows the browser)."""
+    try:
+        from .onboard.setup_i18n import saved_language
+
+        return saved_language() or ""
+    except Exception:
+        return ""
+
+
 def _render_dashboard_html(base_path: str) -> str:
     html_path = STATIC_DIR / "index.html"
     if not html_path.exists():
@@ -2714,6 +2725,7 @@ def _render_dashboard_html(base_path: str) -> str:
         html_path.read_text(encoding="utf-8")
         .replace(BASE_PATH_PLACEHOLDER, base_path)
         .replace(CJK_FONT_CSS_PLACEHOLDER, local_cjk_font_css())
+        .replace(SETUP_LANG_PLACEHOLDER, _setup_language())
     )
 
 

@@ -1,6 +1,27 @@
 {
-  "current": "2.7.7",
+  "current": "2.7.8",
   "releases": [
+    {
+      "version": "2.7.8",
+      "date": "2026-12-09",
+      "sections": [
+        {
+          "type": "added",
+          "items": [
+            "The MiniMax quota card can read your M Plan usage from a MiniMax Code sign-in, so it works on a machine with no MiniMax API key or mmx sign-in. Tokdash never refreshes that sign-in: once MiniMax Code has been closed long enough for it to expire, the card says so until you open MiniMax Code again.",
+            "Settings has a System / Light / Dark theme choice. System follows your operating system's appearance and switches along with it. A theme you picked earlier stays until you choose System.",
+            "Pricing DB 2.0.49 adds glm-5.1:tee, glm-5.2:tee, qwen4-35b-a3b:tee, ernie-5.5-flash-preview and gemma-4-26b-a4b-it:tee. Existing model rates are unchanged."
+          ]
+        },
+        {
+          "type": "fixed",
+          "items": [
+            "The dashboard no longer turns dark in the evening when your operating system is set to light.",
+            "Dark mode no longer flashes light while the page loads, and the header's theme button shows the sun in dark mode."
+          ]
+        }
+      ]
+    },
     {
       "version": "2.7.7",
       "date": "2026-12-05",

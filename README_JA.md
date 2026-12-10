@@ -104,6 +104,12 @@ tokdash setup
 
 ダッシュボードはローカルの FastAPI アプリが提供するシングルページです: 正確な入力 / キャッシュ / 出力のトークン内訳、ツール別・モデル別のテーブル、貢献ヒートマップ、週 / 月 / 年の **Report**、リセットカウントダウン付きのプロバイダー別 **Quota** ウィンドウ、そして複数のマシンを合算・比較する **Servers** タブ。スクリーンショットをクリックすると[ライブデモ](https://tokdash.github.io/demo/)が開きます。
 
+<p align="center">
+  <a href="https://tokdash.github.io/demo/">
+    <img src="https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/docs/assets/demo-refresh-en-light.gif" alt="Tokdash の Overview: Refresh をクリックし、ツール別内訳までスクロール — クリックでライブデモ" width="940" />
+  </a>
+</p>
+
 <table>
   <tr>
     <td align="center">

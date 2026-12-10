@@ -289,6 +289,28 @@ def test_public_base_path_rendering():
     assert "__TOKDASH_BASE_PATH__" not in sw
 
 
+def test_request_supplied_base_path_cannot_inject_script():
+    """``?base=`` comes from a link anyone can send, and the value lands verbatim in the
+    dashboard's inline script, so a quote in it used to run script on the dashboard's
+    origin (which can read the write token). Only plain path segments are accepted."""
+    from fastapi.testclient import TestClient
+
+    client = TestClient(api.app)
+    for hostile in ('";alert(1);x="', "/x</script><script>alert(1)</script>", "/a\\u0022b", "/a b", "/%22"):
+        response = client.get("/", params={"base": hostile}, headers={"host": "127.0.0.1:55423"})
+        assert response.status_code == 200, hostile
+        assert "alert(1)" not in response.text, hostile
+        assert 'const configured = "";' in response.text, hostile
+        sw = client.get("/sw.js", params={"base": hostile}, headers={"host": "127.0.0.1:55423"})
+        assert 'const BASE_PATH = "";' in sw.text, hostile
+    hostile_header = client.get("/", headers={"host": "127.0.0.1:55423", "x-forwarded-prefix": '/a";alert(1);"'})
+    assert "alert(1)" not in hostile_header.text
+    for good in ("/tokdash", "tokdash/", "/apps/tok-dash_2.0~x"):
+        response = client.get("/", params={"base": good}, headers={"host": "127.0.0.1:55423"})
+        expected = api._normalize_public_base_path(good)
+        assert f'const configured = "{expected}";' in response.text, good
+
+
 def test_static_assets_resolve_under_a_preserved_prefix():
     """A proxy that forwards /tokdash intact must reach the static mount too.
 

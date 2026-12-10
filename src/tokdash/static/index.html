@@ -2179,6 +2179,19 @@
     .usage-report-bar i { display: block; height: 100%; background: var(--color-secondary); border-radius: 999px; }
     .usage-report-wk-row.is-peak .usage-report-bar i { background: var(--color-primary); }
     .usage-report-wk-row .v { font-size: 12px; text-align: right; color: var(--color-muted); }
+    /* Session habits (issue #97): four figures, two tables, a short list. */
+    .usage-report-habit-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    @media (max-width: 860px) { .usage-report-habit-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .usage-report-habit-block { margin-top: 18px; min-width: 0; }
+    .usage-report-habit-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 6px; }
+    .usage-report-habit-sub .h { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; color: var(--color-label); }
+    .usage-report-habit-sub .k { font-size: 11px; color: var(--color-muted); }
+    .usage-report-habit-model { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+    .usage-report-habit-model .usage-report-tile-name-label { max-width: 26ch; }
+    .usage-report-habit-model .t { font-size: 11px; color: var(--color-muted); white-space: nowrap; }
+    .usage-report-habit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+    .usage-report-habit-list li { font-size: 13px; line-height: 1.5; padding: 8px 12px; border: 1px solid var(--color-border); border-left: 3px solid var(--color-cta); border-radius: 10px; background: color-mix(in srgb, var(--color-cta) 7%, transparent); overflow-wrap: anywhere; }
+    .usage-report-habit-list li.is-quiet { border-left-color: var(--color-border); background: transparent; color: var(--color-muted); }
 
     /* Per-agent table. The cost header carries its own qualifier because the
        figure under it is a list-price equivalent, not a bill. */
@@ -5861,6 +5874,65 @@
             <div class="usage-report-when" id="usageReportWhen"></div>
           </section>
 
+          <section class="usage-report-panel" id="usageReportHabitsPanel">
+            <div class="usage-report-panel-head">
+              <span class="usage-report-panel-title" data-i18n="usageReportHabits">Session habits</span>
+            </div>
+            <p class="usage-report-notice" id="usageReportHabitsState" role="status" hidden></p>
+            <div id="usageReportHabitsBody">
+              <div class="usage-report-kpis usage-report-habit-kpis" id="usageReportHabitsKpis"></div>
+              <div class="usage-report-habit-block">
+                <div class="usage-report-habit-sub">
+                  <span class="h" data-i18n="usageReportByAgent">By agent</span>
+                  <span class="k" data-i18n="usageReportHabitsMedianP75">Per session: median · 75th percentile</span>
+                </div>
+                <div class="usage-report-agents-wrap">
+                  <table class="usage-report-agents" id="usageReportHabitsAgentsTable">
+                    <thead>
+                      <tr>
+                        <th scope="col" data-i18n="tool">Tool</th>
+                        <th scope="col" data-i18n="sessions">Sessions</th>
+                        <th scope="col" data-i18n="usageReportHabitsPerDayCol">Per day</th>
+                        <th scope="col" data-i18n="events" data-i18n-title="usageReportHabitsEventsHint">Events</th>
+                        <th scope="col" data-i18n="active" data-i18n-title="activeTimeHint">Active</th>
+                        <th scope="col" data-i18n="usageReportHabitsCache" data-i18n-title="usageReportHabitsCacheHint">Cache reuse</th>
+                      </tr>
+                    </thead>
+                    <tbody id="usageReportHabitsAgentsBody"></tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="usage-report-habit-block">
+                <div class="usage-report-habit-sub">
+                  <span class="h" data-i18n="usageReportHabitsContext">Context window by model</span>
+                </div>
+                <div class="usage-report-agents-wrap">
+                  <table class="usage-report-agents" id="usageReportHabitsModelsTable">
+                    <thead>
+                      <tr>
+                        <th scope="col" data-i18n="model">Model</th>
+                        <th scope="col" data-i18n="sessions">Sessions</th>
+                        <th scope="col" data-i18n="usageReportHabitsWindow" data-i18n-title="usageReportHabitsWindowHint">Window</th>
+                        <th scope="col" data-i18n="usageReportHabitsPeak" data-i18n-title="usageReportHabitsPeakHint">Peak prompt</th>
+                        <th scope="col" id="usageReportHabitsOverHead" data-i18n="usageReportHabitsOver">Near limit</th>
+                        <th scope="col" data-i18n="usageReportHabitsCache" data-i18n-title="usageReportHabitsCacheHint">Cache reuse</th>
+                      </tr>
+                    </thead>
+                    <tbody id="usageReportHabitsModelsBody"></tbody>
+                  </table>
+                </div>
+                <p class="usage-report-note" id="usageReportHabitsModelsNote"></p>
+              </div>
+              <div class="usage-report-habit-block">
+                <div class="usage-report-habit-sub">
+                  <span class="h" data-i18n="usageReportHabitsObservations">Observations</span>
+                </div>
+                <ul class="usage-report-habit-list" id="usageReportHabitsObservations"></ul>
+                <p class="usage-report-note" id="usageReportHabitsRules"></p>
+              </div>
+            </div>
+          </section>
+
           <section class="usage-report-panel">
             <div class="usage-report-panel-head">
               <span class="usage-report-panel-title" data-i18n="usageReportByAgent">By agent</span>
@@ -8271,6 +8343,34 @@
         usageReportNightOwl: 'Night-owl index',
         usageReportNightNote: 'share of tokens, {window}',
         usageReportPeakDay: 'Peak day',
+        usageReportHabits: 'Session habits',
+        usageReportHabitsPerDay: 'Sessions per active day',
+        usageReportHabitsPerDaySub: '{n} sessions over {d} days',
+        usageReportHabitsPerDayCol: 'Per day',
+        usageReportHabitsEvents: 'Events per session',
+        usageReportHabitsEventsHint: 'Token events (model calls) recorded in one session',
+        usageReportHabitsActive: 'Active time per session',
+        usageReportHabitsP75: '75th percentile {value}',
+        usageReportHabitsMedianP75: 'Per session: median · 75th percentile',
+        usageReportHabitsCache: 'Cache reuse',
+        usageReportHabitsCacheHint: 'Cache reads as a share of prompt tokens, the ratio Hit % shows on the Overview',
+        usageReportHabitsCacheSub: 'of prompt tokens',
+        usageReportHabitsContext: 'Context window by model',
+        usageReportHabitsWindow: 'Window',
+        usageReportHabitsWindowHint: 'The context window the harness recorded beside its usage',
+        usageReportHabitsPeak: 'Peak prompt',
+        usageReportHabitsPeakHint: 'The largest prompt in each session as a share of the window: median · 75th percentile',
+        usageReportHabitsPeakMax: 'Largest: {pct}',
+        usageReportHabitsOver: 'Near limit',
+        usageReportHabitsOverHint: 'Sessions whose largest prompt reached {pct} of the window, of those measured',
+        usageReportHabitsMore: '{n} more models not shown.',
+        usageReportHabitsObservations: 'Observations',
+        usageReportHabitsObsContext: '{n} of {m} {tool} sessions on {model} peaked at {pct} or more of the context window.',
+        usageReportHabitsObsCache: 'Cache reads were {share} of prompt tokens on {tool}, below {pct}.',
+        usageReportHabitsObsNone: 'Nothing crossed these thresholds in this window.',
+        usageReportHabitsRules: 'Thresholds: a session peaking at {context} of its window; cache reuse under {cache} across at least {tokens} prompt tokens.',
+        usageReportHabitsUnavailable: 'Session habits did not answer: {error}.',
+        usageReportHabitsToolsMissing: 'Not read this time: {tools}.',
         usageReportByAgent: 'By agent',
         usageReportByProject: 'By project',
         usageReportByModel: 'By model',
@@ -9066,6 +9166,34 @@
         usageReportNightOwl: '夜猫子指数',
         usageReportNightNote: '{window} 的 token 占比',
         usageReportPeakDay: '高峰日',
+        usageReportHabits: '会话习惯',
+        usageReportHabitsPerDay: '每个活跃日的会话数',
+        usageReportHabitsPerDaySub: '{d} 天内共 {n} 个会话',
+        usageReportHabitsPerDayCol: '每日',
+        usageReportHabitsEvents: '每个会话的事件数',
+        usageReportHabitsEventsHint: '一个会话中记录的 token 事件（模型调用）数',
+        usageReportHabitsActive: '每个会话的活跃时长',
+        usageReportHabitsP75: '第 75 百分位 {value}',
+        usageReportHabitsMedianP75: '每个会话：中位数 · 第 75 百分位',
+        usageReportHabitsCache: '缓存复用',
+        usageReportHabitsCacheHint: '缓存读取占提示词 token 的比例，即概览中命中率所示的比值',
+        usageReportHabitsCacheSub: '占提示词 token',
+        usageReportHabitsContext: '各模型的上下文窗口',
+        usageReportHabitsWindow: '窗口',
+        usageReportHabitsWindowHint: '工具在用量旁记录的上下文窗口',
+        usageReportHabitsPeak: '提示词峰值',
+        usageReportHabitsPeakHint: '每个会话最大一次提示词占窗口的比例：中位数 · 第 75 百分位',
+        usageReportHabitsPeakMax: '最大：{pct}',
+        usageReportHabitsOver: '接近上限',
+        usageReportHabitsOverHint: '在已测量的会话中，最大提示词达到窗口 {pct} 的会话数',
+        usageReportHabitsMore: '另有 {n} 个模型未显示。',
+        usageReportHabitsObservations: '观察',
+        usageReportHabitsObsContext: '{tool} 在 {model} 上的 {m} 个会话中，有 {n} 个的峰值达到上下文窗口的 {pct} 或以上。',
+        usageReportHabitsObsCache: '{tool} 的缓存读取占提示词 token 的 {share}，低于 {pct}。',
+        usageReportHabitsObsNone: '本时段没有指标越过这些阈值。',
+        usageReportHabitsRules: '阈值：会话峰值达到窗口的 {context}；在至少 {tokens} 个提示词 token 上缓存复用低于 {cache}。',
+        usageReportHabitsUnavailable: '会话习惯未响应：{error}。',
+        usageReportHabitsToolsMissing: '本次未读取：{tools}。',
         usageReportByAgent: '按 agent',
         usageReportByProject: '按项目',
         usageReportByModel: '按模型',
@@ -9862,6 +9990,34 @@
         usageReportNightOwl: '夜型指数',
         usageReportNightNote: 'トークンシェア、{window}',
         usageReportPeakDay: 'ピーク曜日',
+        usageReportHabits: 'セッションの習慣',
+        usageReportHabitsPerDay: '稼働日あたりのセッション数',
+        usageReportHabitsPerDaySub: '{d} 日間で {n} セッション',
+        usageReportHabitsPerDayCol: '1日あたり',
+        usageReportHabitsEvents: 'セッションあたりのイベント',
+        usageReportHabitsEventsHint: '1 セッションに記録されたトークンイベント（モデル呼び出し）の数',
+        usageReportHabitsActive: 'セッションあたりの稼働時間',
+        usageReportHabitsP75: '75 パーセンタイル {value}',
+        usageReportHabitsMedianP75: 'セッションあたり：中央値 · 75 パーセンタイル',
+        usageReportHabitsCache: 'キャッシュ再利用',
+        usageReportHabitsCacheHint: 'プロンプトトークンに占めるキャッシュ読み取りの割合。概要のヒット率と同じ比率です',
+        usageReportHabitsCacheSub: 'プロンプトトークン中',
+        usageReportHabitsContext: 'モデル別のコンテキストウィンドウ',
+        usageReportHabitsWindow: 'ウィンドウ',
+        usageReportHabitsWindowHint: 'ハーネスが使用量と一緒に記録したコンテキストウィンドウ',
+        usageReportHabitsPeak: '最大プロンプト',
+        usageReportHabitsPeakHint: '各セッションで最大のプロンプトがウィンドウに占める割合：中央値 · 75 パーセンタイル',
+        usageReportHabitsPeakMax: '最大：{pct}',
+        usageReportHabitsOver: '上限付近',
+        usageReportHabitsOverHint: '計測できたセッションのうち、最大のプロンプトがウィンドウの {pct} に達したもの',
+        usageReportHabitsMore: 'ほかに {n} モデルあります（非表示）。',
+        usageReportHabitsObservations: '気づき',
+        usageReportHabitsObsContext: '{model} を使った {tool} のセッション {m} 件のうち {n} 件が、コンテキストウィンドウの {pct} 以上に達しました。',
+        usageReportHabitsObsCache: '{tool} ではキャッシュ読み取りがプロンプトトークンの {share} で、{pct} を下回りました。',
+        usageReportHabitsObsNone: 'この期間にしきい値を超えたものはありません。',
+        usageReportHabitsRules: 'しきい値：ウィンドウの {context} に達したセッション、プロンプトトークン {tokens} 以上でキャッシュ再利用が {cache} 未満。',
+        usageReportHabitsUnavailable: 'セッションの習慣が応答しませんでした：{error}。',
+        usageReportHabitsToolsMissing: '今回は読み取れませんでした：{tools}。',
         usageReportByAgent: 'エージェント別',
         usageReportByProject: 'プロジェクト別',
         usageReportByModel: 'モデル別',
@@ -10658,6 +10814,34 @@
         usageReportNightOwl: '야간 활동 지수',
         usageReportNightNote: '토큰 비중, {window}',
         usageReportPeakDay: '최고 요일',
+        usageReportHabits: '세션 습관',
+        usageReportHabitsPerDay: '활동일당 세션',
+        usageReportHabitsPerDaySub: '{d}일 동안 세션 {n}개',
+        usageReportHabitsPerDayCol: '일평균',
+        usageReportHabitsEvents: '세션당 이벤트',
+        usageReportHabitsEventsHint: '한 세션에 기록된 토큰 이벤트(모델 호출) 수',
+        usageReportHabitsActive: '세션당 활동 시간',
+        usageReportHabitsP75: '75백분위 {value}',
+        usageReportHabitsMedianP75: '세션당: 중앙값 · 75백분위',
+        usageReportHabitsCache: '캐시 재사용',
+        usageReportHabitsCacheHint: '프롬프트 토큰 중 캐시 읽기의 비율. 개요의 적중률과 같은 비율입니다',
+        usageReportHabitsCacheSub: '프롬프트 토큰 중',
+        usageReportHabitsContext: '모델별 컨텍스트 윈도우',
+        usageReportHabitsWindow: '윈도우',
+        usageReportHabitsWindowHint: '하네스가 사용량과 함께 기록한 컨텍스트 윈도우',
+        usageReportHabitsPeak: '최대 프롬프트',
+        usageReportHabitsPeakHint: '각 세션의 가장 큰 프롬프트가 윈도우에서 차지한 비율: 중앙값 · 75백분위',
+        usageReportHabitsPeakMax: '최대: {pct}',
+        usageReportHabitsOver: '한도 근접',
+        usageReportHabitsOverHint: '측정된 세션 중 가장 큰 프롬프트가 윈도우의 {pct}에 도달한 세션 수',
+        usageReportHabitsMore: '표시하지 않은 모델 {n}개가 더 있습니다.',
+        usageReportHabitsObservations: '관찰',
+        usageReportHabitsObsContext: '{model}을(를) 쓴 {tool} 세션 {m}개 중 {n}개가 컨텍스트 윈도우의 {pct} 이상에 도달했습니다.',
+        usageReportHabitsObsCache: '{tool}의 캐시 읽기는 프롬프트 토큰의 {share}로 {pct}보다 낮았습니다.',
+        usageReportHabitsObsNone: '이 기간에는 기준을 넘은 항목이 없습니다.',
+        usageReportHabitsRules: '기준: 윈도우의 {context}에 도달한 세션, 프롬프트 토큰 {tokens} 이상에서 캐시 재사용 {cache} 미만.',
+        usageReportHabitsUnavailable: '세션 습관이 응답하지 않았습니다: {error}.',
+        usageReportHabitsToolsMissing: '이번에 읽지 못함: {tools}.',
         usageReportByAgent: '에이전트별',
         usageReportByProject: '프로젝트별',
         usageReportByModel: '모델별',
@@ -11454,6 +11638,34 @@
         usageReportNightOwl: 'Índice nocturno',
         usageReportNightNote: 'proporción de tokens, {window}',
         usageReportPeakDay: 'Día punta',
+        usageReportHabits: 'Hábitos de sesión',
+        usageReportHabitsPerDay: 'Sesiones por día activo',
+        usageReportHabitsPerDaySub: '{n} sesiones en {d} días',
+        usageReportHabitsPerDayCol: 'Por día',
+        usageReportHabitsEvents: 'Eventos por sesión',
+        usageReportHabitsEventsHint: 'Eventos de tokens (llamadas al modelo) registrados en una sesión',
+        usageReportHabitsActive: 'Tiempo activo por sesión',
+        usageReportHabitsP75: 'percentil 75: {value}',
+        usageReportHabitsMedianP75: 'Por sesión: mediana · percentil 75',
+        usageReportHabitsCache: 'Reutilización de caché',
+        usageReportHabitsCacheHint: 'Lecturas de caché como proporción de los tokens del prompt, la misma razón que Acierto % en el Resumen',
+        usageReportHabitsCacheSub: 'de los tokens del prompt',
+        usageReportHabitsContext: 'Ventana de contexto por modelo',
+        usageReportHabitsWindow: 'Ventana',
+        usageReportHabitsWindowHint: 'La ventana de contexto que la herramienta registró junto a su uso',
+        usageReportHabitsPeak: 'Prompt máximo',
+        usageReportHabitsPeakHint: 'El prompt más grande de cada sesión como proporción de la ventana: mediana · percentil 75',
+        usageReportHabitsPeakMax: 'Máximo: {pct}',
+        usageReportHabitsOver: 'Cerca del límite',
+        usageReportHabitsOverHint: 'Sesiones medidas cuyo prompt más grande alcanzó el {pct} de la ventana',
+        usageReportHabitsMore: '{n} modelos más sin mostrar.',
+        usageReportHabitsObservations: 'Observaciones',
+        usageReportHabitsObsContext: '{n} de {m} sesiones de {tool} con {model} llegaron al {pct} o más de la ventana de contexto.',
+        usageReportHabitsObsCache: 'Las lecturas de caché fueron el {share} de los tokens del prompt en {tool}, por debajo del {pct}.',
+        usageReportHabitsObsNone: 'Nada superó estos umbrales en este periodo.',
+        usageReportHabitsRules: 'Umbrales: una sesión que llega al {context} de su ventana; reutilización de caché por debajo del {cache} en al menos {tokens} tokens del prompt.',
+        usageReportHabitsUnavailable: 'Los hábitos de sesión no respondieron: {error}.',
+        usageReportHabitsToolsMissing: 'Sin leer esta vez: {tools}.',
         usageReportByAgent: 'Por agente',
         usageReportByProject: 'Por proyecto',
         usageReportByModel: 'Por modelo',
@@ -12250,6 +12462,34 @@
         usageReportNightOwl: 'Índice noturno',
         usageReportNightNote: 'parcela dos tokens, {window}',
         usageReportPeakDay: 'Dia de pico',
+        usageReportHabits: 'Hábitos de sessão',
+        usageReportHabitsPerDay: 'Sessões por dia ativo',
+        usageReportHabitsPerDaySub: '{n} sessões em {d} dias',
+        usageReportHabitsPerDayCol: 'Por dia',
+        usageReportHabitsEvents: 'Eventos por sessão',
+        usageReportHabitsEventsHint: 'Eventos de tokens (chamadas ao modelo) registrados em uma sessão',
+        usageReportHabitsActive: 'Tempo ativo por sessão',
+        usageReportHabitsP75: 'percentil 75: {value}',
+        usageReportHabitsMedianP75: 'Por sessão: mediana · percentil 75',
+        usageReportHabitsCache: 'Reuso de cache',
+        usageReportHabitsCacheHint: 'Leituras de cache como proporção dos tokens do prompt, a mesma razão de Acerto % na Visão geral',
+        usageReportHabitsCacheSub: 'dos tokens do prompt',
+        usageReportHabitsContext: 'Janela de contexto por modelo',
+        usageReportHabitsWindow: 'Janela',
+        usageReportHabitsWindowHint: 'A janela de contexto que a ferramenta registrou junto ao uso',
+        usageReportHabitsPeak: 'Prompt máximo',
+        usageReportHabitsPeakHint: 'O maior prompt de cada sessão como proporção da janela: mediana · percentil 75',
+        usageReportHabitsPeakMax: 'Máximo: {pct}',
+        usageReportHabitsOver: 'Perto do limite',
+        usageReportHabitsOverHint: 'Sessões medidas cujo maior prompt chegou a {pct} da janela',
+        usageReportHabitsMore: 'Mais {n} modelos não exibidos.',
+        usageReportHabitsObservations: 'Observações',
+        usageReportHabitsObsContext: '{n} de {m} sessões do {tool} com {model} chegaram a {pct} ou mais da janela de contexto.',
+        usageReportHabitsObsCache: 'As leituras de cache foram {share} dos tokens do prompt no {tool}, abaixo de {pct}.',
+        usageReportHabitsObsNone: 'Nada ultrapassou estes limites neste período.',
+        usageReportHabitsRules: 'Limites: uma sessão que chega a {context} da janela; reuso de cache abaixo de {cache} em pelo menos {tokens} tokens do prompt.',
+        usageReportHabitsUnavailable: 'Os hábitos de sessão não responderam: {error}.',
+        usageReportHabitsToolsMissing: 'Não lido desta vez: {tools}.',
         usageReportByAgent: 'Por agente',
         usageReportByProject: 'Por projeto',
         usageReportByModel: 'Por modelo',
@@ -24044,6 +24284,9 @@
       usageReportState.error = null;
       usageReportRenderControls();
       usageReportRenderLoading();
+      // Session habits answer for the window this load is replacing, and are asked
+      // again once the new window's summary pair has answered (Refresh included).
+      if (typeof usageReportHabitsReset === 'function') usageReportHabitsReset(!!options.refresh);
       const server = usageReportServer();
       usageReportLoadVersion();
       // Captured, not re-read: a period switch that lands mid-flight must not
@@ -25223,6 +25466,356 @@
       host.append(hours, side);
     }
 
+    /* ---- Session habits (issue #97) ---------------------------------------
+       How sessions are used, read from /api/habits on the server this report
+       reads: their shape, how close their prompts ran to a context window the
+       harness recorded, and how much of each harness's prompt came from cache.
+       It is the report's fourth request and goes last, once the summary pair
+       has answered for the same window, so the server is never asked for it
+       while still computing those two; the Overview never asks at all. The
+       observation thresholds are the server's, read off the payload and
+       printed under the list, so the page cannot judge by one number and print
+       another. */
+
+    // The context table is a glance, not an inventory: the models with a
+    // recorded window first, then the busiest of the rest.
+    const USAGE_REPORT_HABITS_MODEL_ROWS = 8;
+    const usageReportHabitsState = {
+      // The window (server|from|to) the held answer is for; '' for none.
+      key: '',
+      data: null,
+      error: null,
+      loading: false,
+      // The window the request in flight was asked for.
+      pendingKey: '',
+      token: 0,
+      // Set by a Refresh or Retry load, spent by the next request.
+      refresh: false,
+      rereadTimer: null,
+    };
+
+    function usageReportHabitsReset(refresh = false) {
+      const state = usageReportHabitsState;
+      state.token += 1;
+      state.key = '';
+      state.pendingKey = '';
+      state.data = null;
+      state.error = null;
+      state.loading = false;
+      state.refresh = !!refresh;
+      if (state.rereadTimer) {
+        clearTimeout(state.rereadTimer);
+        state.rereadTimer = null;
+      }
+      usageReportRenderHabitsLoading();
+    }
+
+    // Due once the summary pair has answered for this very window, on a page the
+    // reader can see. Before that the server is still busy with the pair, and a
+    // fourth request would only contend with it for the same interpreter.
+    function usageReportHabitsDue(key) {
+      return usageReportSummaryWanted()
+        && !usageReportState.loading
+        && !usageReportState.summaryLoading
+        && usageReportState.summaryKey === key;
+    }
+
+    function usageReportEnsureHabits({ silent = false } = {}) {
+      const state = usageReportHabitsState;
+      const key = usageReportSummaryKey();
+      if (!silent && state.key === key && (state.data || state.error)) return;
+      if (state.loading && state.pendingKey === key) return;
+      if (!usageReportHabitsDue(key)) return;
+      const server = usageReportServer();
+      const { date_from, date_to } = usageReportWindows(usageReportState.period, usageReportState.back);
+      const refresh = state.refresh ? '&refresh=1' : '';
+      state.refresh = false;
+      const token = ++state.token;
+      state.loading = true;
+      state.pendingKey = key;
+      // The review-session filter is pinned open, as on the active-time request,
+      // so the session count here is the one the hero prints.
+      return fetchJsonWithRetry(
+        server,
+        `/api/habits?date_from=${date_from}&date_to=${date_to}&include_review_sessions=true${refresh}`,
+        { cache: 'no-store' },
+        { shouldContinue: () => token === state.token && usageReportState.active },
+      ).then(
+        (payload) => (payload && typeof payload === 'object' ? payload : { __error: new Error('empty response') }),
+        (error) => ({ __error: error }),
+      ).then((payload) => {
+        if (token !== state.token) return;
+        state.loading = false;
+        state.pendingKey = '';
+        // The window moved while this was out, so it answers for one not on screen.
+        if (key !== usageReportSummaryKey()) return;
+        if (payload.__error) {
+          // A request the reader walked away from is owed, not failed: the next
+          // visit asks again. A failed silent re-read leaves the answer standing.
+          if (!usageReportState.active) return;
+          if (silent && state.data) return;
+          state.error = payload.__error;
+          state.data = null;
+        } else {
+          state.data = payload;
+          state.error = null;
+        }
+        state.key = key;
+        usageReportRenderHabits();
+        if (!silent && !payload.__error && usageReportServedStale(payload)) usageReportArmHabitsReread(key);
+      });
+    }
+
+    // One quiet re-read when the answer came out of an entry the server is
+    // already recomputing, on the report's own delay; never refresh=1, which
+    // would start a second recompute of the same work.
+    function usageReportArmHabitsReread(key) {
+      const state = usageReportHabitsState;
+      if (state.rereadTimer) clearTimeout(state.rereadTimer);
+      state.rereadTimer = setTimeout(() => {
+        state.rereadTimer = null;
+        if (state.key !== key || !usageReportState.active) return;
+        if (typeof document !== 'undefined' && document.hidden) return;
+        usageReportEnsureHabits({ silent: true });
+      }, USAGE_REPORT_STALE_REREAD_MS);
+    }
+
+    // Sessions per day keep a decimal; an event count is printed whole, since an
+    // interpolated "34.8 events" reads as a measurement nobody made.
+    function usageReportHabitsNumber(value, digits = 1) {
+      const number = Number(value);
+      if (value === null || value === undefined || !Number.isFinite(number)) return USAGE_REPORT_EM;
+      return number.toLocaleString(langLocale(), { maximumFractionDigits: digits });
+    }
+
+    function usageReportHabitsWhole(value) {
+      return usageReportHabitsNumber(value, 0);
+    }
+
+    // A median and a 75th percentile, in that order, or a dash for no sessions.
+    function usageReportHabitsPair(spread, format) {
+      if (!spread || typeof spread !== 'object') return USAGE_REPORT_EM;
+      return `${format(spread.median)} · ${format(spread.p75)}`;
+    }
+
+    function usageReportHabitsObservationText(item) {
+      if (!item || typeof item !== 'object') return '';
+      if (item.kind === 'context_high') {
+        return t('usageReportHabitsObsContext', {
+          n: formatNumber(Number(item.sessions) || 0),
+          m: formatNumber(Number(item.measured_sessions) || 0),
+          tool: usageReportToolLabel(item.tool),
+          model: String(item.model ?? USAGE_REPORT_EM),
+          pct: usageReportShare(item.threshold),
+        });
+      }
+      if (item.kind === 'cache_low') {
+        return t('usageReportHabitsObsCache', {
+          share: usageReportShare(item.cache_share),
+          tool: usageReportToolLabel(item.tool),
+          pct: usageReportShare(item.threshold),
+        });
+      }
+      // A kind this build does not know prints nothing rather than its raw fields.
+      return '';
+    }
+
+    // The view model: everything the panel prints, from the payload alone.
+    function usageReportHabitsModel(payload) {
+      if (!payload || typeof payload !== 'object') return null;
+      const thresholds = payload.thresholds && typeof payload.thresholds === 'object' ? payload.thresholds : {};
+      const overall = payload.overall && typeof payload.overall === 'object' ? payload.overall : {};
+      const tools = Array.isArray(payload.by_tool) ? payload.by_tool : [];
+      const models = Array.isArray(payload.models) ? payload.models : [];
+      const ordered = [
+        ...models.filter((row) => row && row.context_window),
+        ...models.filter((row) => row && !row.context_window),
+      ];
+      const shown = ordered.slice(0, USAGE_REPORT_HABITS_MODEL_ROWS);
+      const observations = (Array.isArray(payload.observations) ? payload.observations : [])
+        .map(usageReportHabitsObservationText)
+        .filter(Boolean);
+      const has = (key) => thresholds[key] !== null && thresholds[key] !== undefined;
+      return {
+        overall,
+        tools,
+        models: shown,
+        hiddenModels: ordered.length - shown.length,
+        observations,
+        overLabel: has('context_high_share')
+          ? t('usageReportHabitsOverHint', { pct: usageReportShare(thresholds.context_high_share) })
+          : '',
+        rules: has('context_high_share') && has('cache_low_share') && has('cache_min_prompt_tokens')
+          ? t('usageReportHabitsRules', {
+            context: usageReportShare(thresholds.context_high_share),
+            cache: usageReportShare(thresholds.cache_low_share),
+            tokens: formatTokenCount(thresholds.cache_min_prompt_tokens),
+          })
+          : '',
+        unavailableTools: Array.isArray(payload.unavailable_tools) ? payload.unavailable_tools : [],
+        isEmpty: !(Number(overall.session_count) > 0),
+      };
+    }
+
+    // A null value is a figure still on its way: it gets the loading placeholder.
+    function usageReportHabitsKpi(label, value, sub, hint) {
+      const box = document.createElement('div');
+      const name = document.createElement('div');
+      name.className = 'usage-report-kpi-label';
+      name.textContent = label;
+      if (hint) name.title = hint;
+      const figure = document.createElement('div');
+      figure.className = 'usage-report-kpi-value mono';
+      if (value === null) renderLoadingPlaceholder(figure);
+      else figure.textContent = value;
+      const line = document.createElement('div');
+      line.className = 'usage-report-kpi-sub mono';
+      line.textContent = sub || '';
+      box.append(name, figure, line);
+      return box;
+    }
+
+    function usageReportHabitsLabels() {
+      return [
+        [t('usageReportHabitsPerDay'), ''],
+        [t('usageReportHabitsEvents'), t('usageReportHabitsEventsHint')],
+        [t('usageReportHabitsActive'), t('activeTimeHint')],
+        [t('usageReportHabitsCache'), t('usageReportHabitsCacheHint')],
+      ];
+    }
+
+    function usageReportHabitsCells(tr, texts) {
+      texts.forEach(([text, title]) => {
+        const cell = document.createElement('td');
+        cell.className = 'mono';
+        cell.textContent = text;
+        if (title) cell.title = title;
+        tr.append(cell);
+      });
+      return tr;
+    }
+
+    function usageReportRenderHabitsLoading() {
+      const kpis = document.getElementById('usageReportHabitsKpis');
+      if (!kpis) return;
+      document.getElementById('usageReportHabitsState').hidden = true;
+      document.getElementById('usageReportHabitsBody').hidden = false;
+      kpis.replaceChildren(...usageReportHabitsLabels().map(([label, hint]) => usageReportHabitsKpi(label, null, '', hint)));
+      ['usageReportHabitsAgentsBody', 'usageReportHabitsModelsBody', 'usageReportHabitsObservations']
+        .forEach((id) => document.getElementById(id).replaceChildren());
+      ['usageReportHabitsModelsNote', 'usageReportHabitsRules']
+        .forEach((id) => usageReportText(document.getElementById(id), ''));
+    }
+
+    function usageReportRenderHabits() {
+      const kpis = document.getElementById('usageReportHabitsKpis');
+      if (!kpis) return;
+      const state = usageReportHabitsState;
+      if (state.key !== usageReportSummaryKey()) {
+        // Not answered for this window yet: placeholders, and the request if it is due.
+        usageReportRenderHabitsLoading();
+        usageReportEnsureHabits();
+        return;
+      }
+      const notice = document.getElementById('usageReportHabitsState');
+      const body = document.getElementById('usageReportHabitsBody');
+      if (state.error || !state.data) {
+        const error = state.error;
+        body.hidden = true;
+        notice.hidden = false;
+        notice.textContent = t('usageReportHabitsUnavailable', {
+          error: (error && error.message) || String(error || ''),
+        });
+        return;
+      }
+      notice.hidden = true;
+      body.hidden = false;
+      const model = usageReportHabitsModel(state.data);
+      const overall = model.overall;
+      const empty = model.isEmpty;
+      const [perDay, events, active, cache] = usageReportHabitsLabels();
+      kpis.replaceChildren(
+        usageReportHabitsKpi(perDay[0], empty ? USAGE_REPORT_EM : usageReportHabitsNumber(overall.sessions_per_active_day),
+          empty ? '' : t('usageReportHabitsPerDaySub', {
+            n: formatNumber(Number(overall.session_count) || 0),
+            d: formatNumber(Number(overall.active_days) || 0),
+          }), perDay[1]),
+        usageReportHabitsKpi(events[0], overall.events ? usageReportHabitsWhole(overall.events.median) : USAGE_REPORT_EM,
+          overall.events ? t('usageReportHabitsP75', { value: usageReportHabitsWhole(overall.events.p75) }) : '', events[1]),
+        usageReportHabitsKpi(active[0], overall.active_ms ? formatDurationUnits(overall.active_ms.median) : USAGE_REPORT_EM,
+          overall.active_ms ? t('usageReportHabitsP75', { value: formatDurationUnits(overall.active_ms.p75) }) : '', active[1]),
+        usageReportHabitsKpi(cache[0], usageReportShare(overall.cache_share),
+          overall.cache_share === null || overall.cache_share === undefined ? '' : t('usageReportHabitsCacheSub'), cache[1]),
+      );
+
+      const agents = document.createDocumentFragment();
+      model.tools.forEach((row) => {
+        const tr = document.createElement('tr');
+        const name = document.createElement('td');
+        name.append(createToolIdentity(row.tool));
+        tr.append(name);
+        agents.append(usageReportHabitsCells(tr, [
+          [usageReportFigure(row.session_count, formatNumber)],
+          [usageReportHabitsNumber(row.sessions_per_active_day)],
+          [usageReportHabitsPair(row.events, usageReportHabitsWhole)],
+          [usageReportHabitsPair(row.active_ms, formatDurationUnits)],
+          [usageReportShare(row.cache_share)],
+        ]));
+      });
+      if (!model.tools.length) agents.append(usageReportNoticeRow(6, t('usageReportEmptyPeriod')));
+      document.getElementById('usageReportHabitsAgentsBody').replaceChildren(agents);
+
+      const overHead = document.getElementById('usageReportHabitsOverHead');
+      if (overHead) overHead.title = model.overLabel;
+      const contexts = document.createDocumentFragment();
+      model.models.forEach((row) => {
+        const tr = document.createElement('tr');
+        const name = document.createElement('td');
+        const wrap = document.createElement('span');
+        wrap.className = 'usage-report-habit-model';
+        const label = document.createElement('span');
+        label.className = 'usage-report-tile-name-label';
+        label.textContent = String(row.model ?? USAGE_REPORT_EM);
+        label.title = label.textContent;
+        const tool = document.createElement('span');
+        tool.className = 't';
+        tool.textContent = usageReportToolLabel(row.tool);
+        wrap.append(label, tool);
+        name.append(wrap);
+        tr.append(name);
+        const measured = Number(row.measured_sessions) || 0;
+        const over = row.sessions_over_threshold;
+        contexts.append(usageReportHabitsCells(tr, [
+          [usageReportFigure(row.sessions, formatNumber)],
+          [row.context_window ? formatTokenCount(row.context_window) : USAGE_REPORT_EM],
+          [
+            usageReportHabitsPair(row.peak_share, usageReportShare),
+            row.peak_share ? t('usageReportHabitsPeakMax', { pct: usageReportShare(row.peak_share.max) }) : '',
+          ],
+          [over === null || over === undefined || !measured ? USAGE_REPORT_EM : `${formatNumber(Number(over) || 0)} / ${formatNumber(measured)}`],
+          [usageReportShare(row.cache_share)],
+        ]));
+      });
+      if (!model.models.length) contexts.append(usageReportNoticeRow(6, t('usageReportEmptyPeriod')));
+      document.getElementById('usageReportHabitsModelsBody').replaceChildren(contexts);
+      usageReportText(document.getElementById('usageReportHabitsModelsNote'),
+        model.hiddenModels > 0 ? t('usageReportHabitsMore', { n: formatNumber(model.hiddenModels) }) : '');
+
+      const list = document.getElementById('usageReportHabitsObservations');
+      const items = model.observations.length ? model.observations : [t('usageReportHabitsObsNone')];
+      list.replaceChildren(...items.map((text) => {
+        const li = document.createElement('li');
+        li.textContent = text;
+        if (!model.observations.length) li.className = 'is-quiet';
+        return li;
+      }));
+      const rules = [model.rules];
+      if (model.unavailableTools.length) {
+        rules.push(t('usageReportHabitsToolsMissing', { tools: model.unavailableTools.map(usageReportToolLabel).join(', ') }));
+      }
+      usageReportText(document.getElementById('usageReportHabitsRules'), rules.filter(Boolean).join(' '));
+    }
+
     /* The three ranking tables sort the same way: click a header to rank by that
        column, click it again to flip the direction. A sort is a reader's choice
        about the data rather than a fact about it, so it survives a reload --
@@ -26116,6 +26709,7 @@
       usageReportRenderHeat(model);
       usageReportRenderPodium(model);
       usageReportRenderWhen(model);
+      usageReportRenderHabits();
       usageReportRenderAgents(model);
       usageReportRenderModels(model);
       usageReportRenderProjects(model);
@@ -26609,7 +27203,7 @@
     // Token Composition Flow
     // ==========================================
     function resetTokenComposition() {
-      // A still-running animateCacheHitBar from the previous period writes its
+      // A still-running cache bar animation from the previous period writes its
       // stale percentage straight back over any width we set (anime keeps
       // ticking on the element no matter what we set). Stop it before the
       // widths below, so nothing can overwrite them.
@@ -26663,9 +27257,17 @@
         const bReason = document.getElementById('compReasoningBar');
         if (bIn) bIn.style.width = `${Math.max(1, inPctNum)}%`;
         if (bCache) {
-          if (window.TokDashAnimations && typeof window.TokDashAnimations.animateCacheHitBar === 'function') {
-            window.TokDashAnimations.animateCacheHitBar(bCache, cachePctNum);
+          // A share of the total, not a hit rate: the segment keeps the colour
+          // of its class (and of its legend dot), and only its width animates.
+          // Never animateCacheHitBar, which grades the colour like a hit rate.
+          const anims = window.TokDashAnimations;
+          if (anims && typeof anims.animateShareBar === 'function') {
+            anims.animateShareBar(bCache, cachePctNum);
           } else {
+            // No animation module yet, or an older cached one without
+            // animateShareBar: set the width directly, and take back any inline
+            // colour an earlier version painted, so the class colour shows here too.
+            bCache.style.backgroundColor = '';
             bCache.style.width = `${Math.max(1, cachePctNum)}%`;
           }
         }

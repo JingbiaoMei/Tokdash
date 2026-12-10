@@ -7,6 +7,23 @@
   [CHANGELOG.md](https://github.com/JingbiaoMei/Tokdash/blob/main/docs/development/CHANGELOG.md)，本页面在每节末尾附上对应的 PR。
 - 未收录的版本表示尚未翻译，应用内同样回落英文。
 
+## 2.7.9 - 2026-12-10
+
+### 修复
+
+- 修复了一个安全问题：特制的链接可以在你的仪表盘中运行脚本，读取用量数据并修改设置。更新到此版本即可修复。
+
+### 新增
+
+- tokdash setup 开始时会先询问使用 English 还是 简体中文，之后的计划、每个问题和总结都会用所选语言显示。仪表盘首次打开时也会使用该语言，直到你在设置中改选其他语言。
+- 已登录用户在自己的设备上通过 Tailscale Serve 打开的仪表盘，现在可以保存设置、授权配额并执行更新，不再是只读。设置 TOKDASH_TAILNET_WRITES=0 可关闭此功能。
+
+### 调整
+
+- README 增加说明：用 pipx 安装后如果找不到 tokdash 命令，请运行 pipx ensurepath。
+
+相关 PR：#315、#312、#314、#311、#316
+
 ## 2.7.8 - 2026-12-09
 
 ### 新增

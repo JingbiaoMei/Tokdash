@@ -114,6 +114,12 @@ heatmap, a week/month/year **Report**, per-provider **Quota** windows with reset
 countdowns, and a **Servers** tab that combines and compares several machines.
 Click any screenshot to open the [live demo](https://tokdash.github.io/demo/).
 
+<p align="center">
+  <a href="https://tokdash.github.io/demo/">
+    <img src="https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/docs/assets/demo-refresh-en-light.gif" alt="Tokdash Overview: clicking Refresh, then scrolling down to the Tools Breakdown - click for live demo" width="940" />
+  </a>
+</p>
+
 <table>
   <tr>
     <td align="center">

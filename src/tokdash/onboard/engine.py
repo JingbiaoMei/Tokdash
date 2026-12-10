@@ -31,6 +31,7 @@ from . import (
     paths,
     plan,
     runtime,
+    setup_i18n,
     systemd,
     tailscale,
     update_mechanics,
@@ -39,6 +40,7 @@ from . import (
     winsched,
 )
 from .plan import DEFAULT_PORT, Options
+from .setup_i18n import tr as _t
 
 EXIT_OK = 0
 EXIT_FAIL = 1
@@ -88,7 +90,44 @@ def run_lifecycle(args) -> int:
 
 
 def cmd_setup(opts: Options) -> int:
+    # Every run starts in English and ends there, so nothing printed after setup (or by
+    # the next command in the same process, as in tests) inherits its language.
+    setup_i18n.set_language(setup_i18n.DEFAULT_LANGUAGE)
+    try:
+        return _cmd_setup(opts)
+    finally:
+        setup_i18n.set_language(setup_i18n.DEFAULT_LANGUAGE)
+
+
+def _choose_setup_language(opts: Options, detection: Dict[str, Any]) -> Tuple[Optional[str], bool]:
+    """Return ``(language, chosen)`` for this run, asking first when setup is interactive.
+
+    ``TOKDASH_SETUP_LANG`` answers the question in advance, as ``COSYNCING_SETUP_LANG``
+    does for cosyncing. Otherwise only the interactive route asks: --auto, --yes, --json,
+    --dry-run and non-tty runs never block on a prompt, and print in English so scripts
+    that read setup's output keep reading the same text. ``chosen`` is True when the user
+    named a language (prompt or env), which is what gets saved for the dashboard.
+    A Ctrl-C at the question raises KeyboardInterrupt for the caller to abort on.
+    """
+    lang = setup_i18n.env_language()
+    if lang:
+        return lang, True
+    if opts.auto or opts.yes or opts.json or opts.dry_run or not detection["tty"]:
+        return None, False
+    default = setup_i18n.saved_language() or setup_i18n.locale_language() or setup_i18n.DEFAULT_LANGUAGE
+    return setup_i18n.prompt_language(default), True
+
+
+def _cmd_setup(opts: Options) -> int:
     detection = detect.detect_all(opts.port or DEFAULT_PORT)
+    try:
+        language, language_chosen = _choose_setup_language(opts, detection)
+    except KeyboardInterrupt:
+        print()
+        print(_t("Aborted; nothing was changed."))
+        return EXIT_FAIL
+    # Machine output stays English whatever was chosen; the choice is still saved below.
+    setup_i18n.set_language("en" if opts.json else (language or setup_i18n.DEFAULT_LANGUAGE))
     p = plan.build_setup_plan(opts, detection)
 
     if p["blockers"]:
@@ -104,19 +143,29 @@ def cmd_setup(opts: Options) -> int:
     # Non-interactive guard: never mutate without an explicit non-interactive signal.
     if not opts.auto and not opts.yes and not detection["tty"]:
         _emit_plan(p, opts)
-        _err("Not a terminal and neither --auto nor --yes was given; nothing was changed. "
-             "Re-run with `tokdash setup --auto` to apply.")
+        _err(_t("Not a terminal and neither --auto nor --yes was given; nothing was changed. "
+                "Re-run with `tokdash setup --auto` to apply."))
         return EXIT_NEEDS_CONFIRM
 
     # Interactive confirmation (expert route). --auto/--yes skip the prompt.
     if not opts.auto and not opts.yes:
         if not opts.json:
             _print_setup_human_plan(p)
-        if not _confirm("Apply this setup?", default=True):
-            print("Aborted; nothing was changed.")
+        if not _confirm(_t("Apply this setup?"), default=True):
+            print(_t("Aborted; nothing was changed."))
             return EXIT_FAIL
 
     result = _apply_setup(p, opts)
+
+    # The language is a setting like the others setup records, so it is saved only once
+    # setup has applied: an aborted or failed run leaves the previous choice in place.
+    if result.get("ok") and language_chosen and language:
+        try:
+            setup_i18n.save_language(language)
+        except OSError:
+            result.setdefault("warnings", []).append(
+                _t("Could not save the language choice; the dashboard keeps its current language.")
+            )
 
     # Remote exposure is interactive + explicitly confirmed only. --auto/--yes never run it
     # (they only print the command, via the plan note); here we offer it after a successful
@@ -175,7 +224,7 @@ def _maybe_open_dashboard(result: Dict[str, Any], opts: Options, detection: Dict
     opened = _open_dashboard_url(url)
     if opened:
         result["opened_url"] = url
-        result.setdefault("notes", []).append(f"Opened dashboard in your browser: {url}")
+        result.setdefault("notes", []).append(_t("Opened dashboard in your browser: {url}", url=url))
     return bool(opened)
 
 
@@ -236,10 +285,10 @@ def _offer_tailscale(result: Dict[str, Any]) -> None:
     """Expert-wizard opt-in: run `tailscale serve` and record it for uninstall (§8.3)."""
     port = result["port"]
     cmd = tailscale.serve_command(port)
-    print(f"\nExpose Tokdash on your tailnet? This runs: {' '.join(cmd)}")
-    print("  (The API is unauthenticated; proxied writes stay disabled by the loopback gate.)")
-    if not _confirm("Run it now?", default=False):
-        print("  Skipped — run the command above yourself to expose it later.")
+    print("\n" + _t("Expose Tokdash on your tailnet? This runs: {command}", command=" ".join(cmd)))
+    print("  " + _t("(The API is unauthenticated; proxied writes stay disabled by the loopback gate.)"))
+    if not _confirm(_t("Run it now?"), default=False):
+        print("  " + _t("Skipped — run the command above yourself to expose it later."))
         return
 
     # Record the teardown BEFORE activating Serve. `tailscale serve` exposes Tokdash to the
@@ -249,32 +298,33 @@ def _offer_tailscale(result: Dict[str, Any]) -> None:
     # command, so pre-recording it is safe — if serve never activates we clear it again below,
     # and running the `off` teardown on a rule that was never created is a harmless no-op.
     if not _set_manifest_tailscale(tailscale.manifest_block(port, url=None)):
-        _err(
+        _err(_t(
             "Could not record a Tailscale exposure for revert (install.json is unreadable or "
             "not writable). Skipping Tailscale Serve; fix the manifest and re-run, or expose it "
-            f"yourself with: {' '.join(cmd)}"
-        )
+            "yourself with: {command}",
+            command=" ".join(cmd),
+        ))
         return
 
     out = tailscale.run_serve(port)
     if not out["ok"] and tailscale.needs_operator_permission(out.get("error")):
-        print(_warn("Tailscale denied Serve configuration for this user."))
+        print(_warn(_t("Tailscale denied Serve configuration for this user.")))
         op_cmd = tailscale.operator_command()
-        print("  Tailscale can grant your user permission to manage Serve without sudo:")
+        print("  " + _t("Tailscale can grant your user permission to manage Serve without sudo:"))
         print(f"    {' '.join(op_cmd)}")
-        if _confirm("Run this one-time sudo command and retry Tailscale Serve?", default=False):
+        if _confirm(_t("Run this one-time sudo command and retry Tailscale Serve?"), default=False):
             grant = tailscale.grant_operator()
             if not grant["ok"]:
-                _err(f"tailscale operator grant failed: {grant['error']}")
-                _err(f"Run manually: {' '.join(grant['command'])}")
+                _err(_t("tailscale operator grant failed: {error}", error=grant["error"]))
+                _err(_t("Run manually: {command}", command=" ".join(grant["command"])))
                 _set_manifest_tailscale(None)  # nothing was exposed; undo the pre-record
                 return
             out = tailscale.run_serve(port)
     if not out["ok"]:
-        _err(f"tailscale serve failed: {out['error']}")
+        _err(_t("tailscale serve failed: {error}", error=out["error"]))
         if tailscale.needs_operator_permission(out.get("error")):
-            _err(f"Run manually once: {' '.join(tailscale.operator_command())}")
-            _err(f"Then retry: {' '.join(tailscale.serve_command(port))}")
+            _err(_t("Run manually once: {command}", command=" ".join(tailscale.operator_command())))
+            _err(_t("Then retry: {command}", command=" ".join(tailscale.serve_command(port))))
         _set_manifest_tailscale(None)  # serve never activated; keep uninstall exact
         return
 
@@ -282,22 +332,25 @@ def _offer_tailscale(result: Dict[str, Any]) -> None:
     # full payload (with the resolved tailnet URL) now that we have it. If this write fails the
     # pre-recorded teardown still stands, so uninstall keeps working — just warn, never crash.
     if not _set_manifest_tailscale(out["block"]):
-        _err(
+        _err(_t(
             "Tailscale Serve started, but the URL could not be written to install.json "
             "(unreadable or not writable). `tokdash uninstall` still reverts it; if it misses, "
-            f"run: {' '.join(tailscale.teardown_command())}"
-        )
+            "run: {command}",
+            command=" ".join(tailscale.teardown_command()),
+        ))
     result["tailscale_serve"] = out["block"]
     result.setdefault("changed", []).append("tailscale-serve")
     remote_url = out.get("url") or (out.get("block") or {}).get("url")
     if remote_url:
         result["tailscale_url"] = remote_url
         result.setdefault("notes", []).append(
-            f"Tailscale URL: {remote_url} (tailnet only; write actions stay disabled through Serve)."
+            _t("Tailscale URL: {url} (tailnet only; write actions stay disabled through Serve).", url=remote_url)
         )
-        print(f"  {_ok('✓')} Tailscale Serve configured: {_accent(remote_url)} (`tokdash uninstall` will revert it).")
+        print(f"  {_ok('✓')} " + _t(
+            "Tailscale Serve configured: {url} (`tokdash uninstall` will revert it).", url=_accent(remote_url)
+        ))
     else:
-        print(f"  {_ok('✓')} Tailscale Serve configured; `tokdash uninstall` will revert it.")
+        print(f"  {_ok('✓')} " + _t("Tailscale Serve configured; `tokdash uninstall` will revert it."))
 
 
 def _same_path(a: str | Path, b: str | Path) -> bool:
@@ -1840,50 +1893,70 @@ def _print_json(payload: Dict[str, Any]) -> None:
 
 
 def _print_setup_human_plan(p: Dict[str, Any]) -> None:
-    print(_accent(_bold("Tokdash setup plan")) + "\n")
-    print(f"  {_bold('URL:')}      {_accent(p['url'])}")
-    print(f"  {_bold('Runtime:')}  {p['runtime']['kind']} ({'setup-owned' if p['runtime']['owned_by_setup'] else 'kept on uninstall'})")
-    print(f"  {_bold('Service:')}  {p['service']['type']}")
-    print(f"  {_bold('Data dir:')} {p['data_dir']}")
+    print(_accent(_bold(_t("Tokdash setup plan"))) + "\n")
+    ownership = _t("setup-owned") if p["runtime"]["owned_by_setup"] else _t("kept on uninstall")
+    _print_label_rows([
+        (_t("URL:"), _accent(p["url"])),
+        (_t("Runtime:"), f"{p['runtime']['kind']} ({ownership})"),
+        (_t("Service:"), p["service"]["type"]),
+        (_t("Data dir:"), p["data_dir"]),
+    ], indent="  ", min_width=10, bold=True)
     if p["changes"]:
-        print(f"\n  {_ok('Will:')}")
+        print(f"\n  {_ok(_t('Will:'))}")
         for c in p["changes"]:
             print(f"    {_ok('•')} {c}")
     if p.get("blocked_changes"):
-        print(f"\n  {_bad('Blocked')} (will NOT run until the issues below are resolved):")
+        print(f"\n  {_bad(_t('Blocked'))} " + _t("(will NOT run until the issues below are resolved):"))
         for c in p["blocked_changes"]:
             print(f"    {_bad('•')} {c}")
     _print_advisories(p)
 
 
+def _print_label_rows(
+    rows: List[Tuple[str, str]], *, indent: str, min_width: int, bold: bool = False
+) -> None:
+    """Print ``label value`` rows with the values in one column.
+
+    Labels are translated, and a CJK character takes two terminal columns, so the column
+    is measured in display width rather than ``len``. ``min_width`` keeps the English
+    layout exactly as it was before the labels were translated.
+    """
+    width = max(min_width, max(setup_i18n.display_width(label) for label, _ in rows) + 1)
+    for label, value in rows:
+        shown = _bold(label) if bold else label
+        print(f"{indent}{shown}{' ' * (width - setup_i18n.display_width(label))}{value}")
+
+
 def _print_setup_result(r: Dict[str, Any]) -> None:
     if not r.get("ok"):
-        print(_bad(f"Setup failed: {r.get('error')}"))
+        print(_bad(_t("Setup failed: {error}", error=r.get("error"))))
         return
     svc = r.get("service", {})
     tailnet_url = r.get("tailscale_url")
+    manage: List[Tuple[str, str]] = []
     if svc.get("type") == "systemd-user":
-        print(_ok(_bold("Tokdash is running as a user service.")) + "\n")
-        _print_open_targets(r["url"], tailnet_url)
-        print(f"\n  {_bold('Manage:')}")
-        print(f"    Status:   systemctl --user status {svc['name']} --no-pager")
-        print(f"    Logs:     journalctl --user -u {svc['name']} -f")
-        print(f"    Restart:  systemctl --user restart {svc['name']}")
-        print("    Remove:   tokdash uninstall")
+        print(_ok(_bold(_t("Tokdash is running as a user service."))) + "\n")
+        manage = [
+            (_t("Status:"), f"systemctl --user status {svc['name']} --no-pager"),
+            (_t("Logs:"), f"journalctl --user -u {svc['name']} -f"),
+            (_t("Restart:"), f"systemctl --user restart {svc['name']}"),
+        ]
     elif svc.get("type") == "launchd":
-        print(_ok(_bold("Tokdash is running as a launchd user agent.")) + "\n")
-        _print_open_targets(r["url"], tailnet_url)
-        print(f"\n  {_bold('Manage:')}")
-        print(f"    Status:   launchctl print gui/$(id -u)/{svc['name']}")
-        print(f"    Restart:  launchctl kickstart -k gui/$(id -u)/{svc['name']}")
-        print("    Remove:   tokdash uninstall")
+        print(_ok(_bold(_t("Tokdash is running as a launchd user agent."))) + "\n")
+        manage = [
+            (_t("Status:"), f"launchctl print gui/$(id -u)/{svc['name']}"),
+            (_t("Restart:"), f"launchctl kickstart -k gui/$(id -u)/{svc['name']}"),
+        ]
     elif svc.get("type") == "winsched":
-        print(_ok(_bold("Tokdash is running as a Windows Task Scheduler task.")) + "\n")
+        print(_ok(_bold(_t("Tokdash is running as a Windows Task Scheduler task."))) + "\n")
+        manage = [
+            (_t("Status:"), f"schtasks /Query /TN {svc['name']} /V"),
+            (_t("Restart:"), f"schtasks /End /TN {svc['name']} & schtasks /Run /TN {svc['name']}"),
+        ]
+    if manage:
         _print_open_targets(r["url"], tailnet_url)
-        print(f"\n  {_bold('Manage:')}")
-        print(f"    Status:   schtasks /Query /TN {svc['name']} /V")
-        print(f"    Restart:  schtasks /End /TN {svc['name']} & schtasks /Run /TN {svc['name']}")
-        print("    Remove:   tokdash uninstall")
+        print(f"\n  {_bold(_t('Manage:'))}")
+        _print_label_rows([*manage, (_t("Remove:"), "tokdash uninstall")], indent="    ", min_width=10)
     else:
         # Match the recorded port/bind exactly — setup may have auto-picked a free port,
         # so a bare `tokdash serve` (which defaults to 55423) would bind elsewhere.
@@ -1892,10 +1965,12 @@ def _print_setup_result(r: Dict[str, Any]) -> None:
             serve_cmd += f" --bind {r['bind']}"
         if r["port"] != DEFAULT_PORT:
             serve_cmd += f" --port {r['port']}"
-        print(_ok(_bold("Tokdash setup recorded.")) + "\n")
+        print(_ok(_bold(_t("Tokdash setup recorded."))) + "\n")
         _print_open_targets(r["url"], tailnet_url)
-        print(f"\n  {_bold('Run:')}      {serve_cmd}")
-        print(f"  {_bold('Remove:')}   tokdash uninstall")
+        print()
+        _print_label_rows(
+            [(_t("Run:"), serve_cmd), (_t("Remove:"), "tokdash uninstall")], indent="  ", min_width=10, bold=True
+        )
     for n in _setup_result_notes(r):
         print(f"  {_ok('•')} {n}")
     for w in r.get("warnings", []):
@@ -1903,18 +1978,21 @@ def _print_setup_result(r: Dict[str, Any]) -> None:
 
 
 def _print_open_targets(local_url: str, tailnet_url: Optional[str] = None) -> None:
-    print(f"  {_bold('Open:')}")
-    print(f"    Local:   {_accent(local_url)}")
+    print(f"  {_bold(_t('Open:'))}")
+    rows = [(_t("Local:"), _accent(local_url))]
     if tailnet_url:
-        print(f"    Tailnet: {_accent(tailnet_url)}")
+        rows.append((_t("Tailnet:"), _accent(tailnet_url)))
     else:
-        print("    Remote:  use the Tailscale Serve command below, or use SSH forwarding")
+        rows.append((_t("Remote:"), _t("use the Tailscale Serve command below, or use SSH forwarding")))
+    _print_label_rows(rows, indent="    ", min_width=9)
 
 
 def _setup_result_notes(r: Dict[str, Any]) -> List[str]:
     notes = list(r.get("notes", []))
     if r.get("tailscale_url"):
-        notes = [n for n in notes if not n.startswith("Remote access (optional, explicit):")]
+        # The plan's remote-access hint, in whichever language the plan was printed in.
+        prefix = _t(plan.REMOTE_ACCESS_PREFIX)
+        notes = [n for n in notes if not n.startswith(prefix)]
     return notes
 
 
@@ -2037,25 +2115,27 @@ def _update_check_setup_step() -> None:
     if updatecheck.is_enabled():
         return
 
-    print("\n" + _bold("Update notices (optional)"))
-    print("  Tokdash can do a one-time, opt-in PyPI version check when the dashboard loads")
-    print("  and show an \"update available\" badge. Read-only; it never auto-upgrades")
-    print("  anything. Toggle it later from the dashboard's \"Enable update notices\" link.")
+    print("\n" + _bold(_t("Update notices (optional)")))
+    _print_block(_t(
+        "Tokdash can do a one-time, opt-in PyPI version check when the dashboard loads\n"
+        "and show an \"update available\" badge. Read-only; it never auto-upgrades\n"
+        "anything. Toggle it later from the dashboard's \"Enable update notices\" link."
+    ))
 
     # A broken/non-interactive terminal must never block setup or silently opt into a network
     # version check: _confirm (non-strict) returns False on EOF/interrupt, leaving notices off.
     try:
-        enable = _confirm("  Enable update notices?", default=True)
+        enable = _confirm("  " + _t("Enable update notices?"), default=True)
     except (EOFError, KeyboardInterrupt, StopIteration):
         print()
         return
     if not enable:
-        print("  Update notices disabled. Enable them any time from the dashboard.")
+        print("  " + _t("Update notices disabled. Enable them any time from the dashboard."))
         return
     try:
         updatecheck.enable()
     except Exception:
-        _err("  Could not save update-check setting; enable it later from the dashboard.")
+        _err("  " + _t("Could not save update-check setting; enable it later from the dashboard."))
 
 
 def _quota_setup_wizard() -> None:
@@ -2073,16 +2153,18 @@ def _quota_setup_wizard() -> None:
     except Exception:
         return
 
-    print("\n" + _bold("Quota tracking (optional)"))
-    print("  The Quota tab shows how much of each subscription window (5-hour / weekly) is")
-    print("  used and when it resets. Two data sources:")
-    print("    - Local logs (no network): Codex records its own quota in session files;")
-    print("      works out of the box, Codex only, updates only when you use Codex.")
-    print("    - Live polling (off by default): asks each provider's quota endpoint using")
-    print("      the sign-in your CLI already has. Fresher, adds Codex reset credits, and")
-    print("      is the only source for Claude, Antigravity, MiniMax, Kimi, Grok, Z.ai,")
-    print("      OpenCode Go, and Command Code quota.")
-    print("      Read-only; Tokdash never refreshes or writes credentials.")
+    print("\n" + _bold(_t("Quota tracking (optional)")))
+    _print_block(_t(
+        "The Quota tab shows how much of each subscription window (5-hour / weekly) is\n"
+        "used and when it resets. Two data sources:\n"
+        "  - Local logs (no network): Codex records its own quota in session files;\n"
+        "    works out of the box, Codex only, updates only when you use Codex.\n"
+        "  - Live polling (off by default): asks each provider's quota endpoint using\n"
+        "    the sign-in your CLI already has. Fresher, adds Codex reset credits, and\n"
+        "    is the only source for Claude, Antigravity, MiniMax, Kimi, Grok, Z.ai,\n"
+        "    OpenCode Go, and Command Code quota.\n"
+        "    Read-only; Tokdash never refreshes or writes credentials."
+    ))
 
     # Master switch — identical to the Quota tab's "Quota tracking" toggle (config
     # quota.enabled). Off disables ALL quota work (including local session scanning); on
@@ -2092,27 +2174,32 @@ def _quota_setup_wizard() -> None:
     # Enter through a repeat setup is a no-op, never a silent mass opt-out. On a fresh
     # install these getters return the defaults (tracking on, credential access off).
     try:
-        enable = _confirm("  Enable quota tracking?", default=quota_config.quota_config_enabled(), strict=True)
+        enable = _confirm(
+            "  " + _t("Enable quota tracking?"), default=quota_config.quota_config_enabled(), strict=True
+        )
     except (EOFError, KeyboardInterrupt, StopIteration):
         print()
         return
     try:
         quota_config.set_quota_enabled(enable)
     except Exception:
-        _err("  Could not save quota setting; change it later from the Quota tab.")
+        _err("  " + _t("Could not save quota setting; change it later from the Quota tab."))
     if not enable:
-        print("  Quota tracking disabled. Enable it any time from the Quota tab.")
+        print("  " + _t("Quota tracking disabled. Enable it any time from the Quota tab."))
         return
 
-    print("\n  Local credential access is separate from provider network consent.")
-    print("  If allowed, Tokdash may read only these credential/config stores:")
-    print("    - native Codex, Claude, Antigravity, mmx, MiniMax Code, Kimi Code, Grok, ZCode, and Command Code auth/config files")
-    print("    - OpenCode auth.json plus its global provider config")
-    print("    - CC Switch's providers table, opened read-only")
-    print("  Tokdash never reads provider logs, shell profiles, or arbitrary referenced files.")
+    print()
+    _print_block(_t(
+        "Local credential access is separate from provider network consent.\n"
+        "If allowed, Tokdash may read only these credential/config stores:\n"
+        "  - native Codex, Claude, Antigravity, mmx, MiniMax Code, Kimi Code, Grok, ZCode, and Command Code auth/config files\n"
+        "  - OpenCode auth.json plus its global provider config\n"
+        "  - CC Switch's providers table, opened read-only\n"
+        "Tokdash never reads provider logs, shell profiles, or arbitrary referenced files."
+    ))
     try:
         credential_scan = _confirm(
-            "  Allow these local credential reads for quota tracking?",
+            "  " + _t("Allow these local credential reads for quota tracking?"),
             default=quota_config.credential_scan_enabled(),
             strict=True,
         )
@@ -2122,10 +2209,10 @@ def _quota_setup_wizard() -> None:
     try:
         quota_config.set_quota_consent({"credential_scan": credential_scan})
     except Exception:
-        _err("  Could not save local credential-access consent; live polling remains disabled.")
+        _err("  " + _t("Could not save local credential-access consent; live polling remains disabled."))
         return
     if not credential_scan:
-        print("  Local credential access disabled. Live quota polling remains off.")
+        print("  " + _t("Local credential access disabled. Live quota polling remains off."))
         return
 
     try:
@@ -2135,32 +2222,36 @@ def _quota_setup_wizard() -> None:
     except Exception:
         provider_sources = {}
     if provider_sources:
-        print("  Detected quota credential sources (secret values are never displayed):")
+        print("  " + _t("Detected quota credential sources (secret values are never displayed):"))
         for provider, sources in provider_sources.items():
             print(f"    - {provider}: {', '.join(sources)}")
     else:
-        print("  No supported local quota credentials were detected.")
+        print("  " + _t("No supported local quota credentials were detected."))
 
     # Any input failure aborts this group without persisting partial provider answers.
     try:
         current = quota_config.read_quota_config()
         consent_updates: Dict[str, Any] = {}
         for key, label, hint in (
-            ("codex_api", "Codex", "fresher than local logs; adds reset credits"),
-            ("claude_api", "Claude Code", "required for any Claude quota data"),
-            ("antigravity_api", "Antigravity", "required for any Antigravity quota data"),
-            ("minimax_api", "MiniMax", "requires a Token Plan key, or an mmx or MiniMax Code sign-in"),
-            ("kimi_api", "Kimi Code", "requires a Kimi Code key or sign-in"),
-            ("grok_api", "Grok Build", "requires xAI OAuth; API keys cannot read this quota"),
-            ("zai_api", "Z.ai Coding Plan", "requires a Coding Plan key from ZCode or a supported tool"),
-            ("opencode_go_api", "OpenCode Go", "requires an OpenCode Go key in auth.json or OPENCODE_API_KEY"),
-            ("commandcode_api", "Command Code", "requires ~/.commandcode/auth.json, COMMAND_CODE_API_KEY, or the OpenCode commandcode entry"),
+            ("codex_api", "Codex", _t("fresher than local logs; adds reset credits")),
+            ("claude_api", "Claude Code", _t("required for any Claude quota data")),
+            ("antigravity_api", "Antigravity", _t("required for any Antigravity quota data")),
+            ("minimax_api", "MiniMax", _t("requires a Token Plan key, or an mmx or MiniMax Code sign-in")),
+            ("kimi_api", "Kimi Code", _t("requires a Kimi Code key or sign-in")),
+            ("grok_api", "Grok Build", _t("requires xAI OAuth; API keys cannot read this quota")),
+            ("zai_api", "Z.ai Coding Plan", _t("requires a Coding Plan key from ZCode or a supported tool")),
+            ("opencode_go_api", "OpenCode Go", _t("requires an OpenCode Go key in auth.json or OPENCODE_API_KEY")),
+            (
+                "commandcode_api",
+                "Command Code",
+                _t("requires ~/.commandcode/auth.json, COMMAND_CODE_API_KEY, or the OpenCode commandcode entry"),
+            ),
         ):
             provider = key.removesuffix("_api")
             if provider not in provider_sources:
                 continue
             consent_updates[key] = _confirm(
-                f"  Enable live quota polling for {label} ({hint})?",
+                "  " + _t("Enable live quota polling for {provider} ({hint})?", provider=label, hint=hint),
                 default=bool(current.get(key)),
                 strict=True,
             )
@@ -2169,22 +2260,26 @@ def _quota_setup_wizard() -> None:
         if consent_updates.get("claude_api") and detect.os_kind() == "macos":
             # Claude Code keeps its sign-in in the Keychain on macOS; Tokdash reads it
             # (read-only), but the first access may need a one-time Keychain approval.
-            print("  macOS note: Tokdash reads Claude Code's sign-in from the Keychain. If a")
-            print("  Keychain permission prompt appears on the first poll, choose Always Allow.")
-            print("  Headless/locked-Keychain sessions can set CLAUDE_CODE_OAUTH_TOKEN instead")
-            print("  (create one with `claude setup-token`).")
+            _print_block(_t(
+                "macOS note: Tokdash reads Claude Code's sign-in from the Keychain. If a\n"
+                "Keychain permission prompt appears on the first poll, choose Always Allow.\n"
+                "Headless/locked-Keychain sessions can set CLAUDE_CODE_OAUTH_TOKEN instead\n"
+                "(create one with `claude setup-token`)."
+            ))
 
         answer = ""
         saved_consent = quota_config.read_quota_config()
         if any(saved_consent.get(key) for key in quota_config.QUOTA_KEYS):
             choices = quota_config.POLL_INTERVAL_CHOICES
             default_minutes = quota_config.DEFAULT_POLL_INTERVAL_MINUTES
-            answer = input(f"  Poll interval in minutes {list(choices)} [{default_minutes}]: ").strip()
+            answer = input(
+                "  " + _t("Poll interval in minutes {choices} [{default}]: ", choices=list(choices), default=default_minutes)
+            ).strip()
     except (EOFError, KeyboardInterrupt, StopIteration):
         print()
         return
     except Exception:
-        _err("  Could not save quota consent; enable it later from the Quota tab.")
+        _err("  " + _t("Could not save quota consent; enable it later from the Quota tab."))
         return
     if answer:
         try:
@@ -2201,7 +2296,13 @@ def _quota_setup_wizard() -> None:
             # is actually in effect (a previously-saved value, else the default), not a
             # blanket "default".
             current = quota_config.read_poll_interval_minutes() or quota_config.DEFAULT_POLL_INTERVAL_MINUTES
-            print(f"  Unrecognized value; keeping the current interval ({current} min).")
+            print("  " + _t("Unrecognized value; keeping the current interval ({minutes} min).", minutes=current))
+
+
+def _print_block(text: str, indent: str = "  ") -> None:
+    """Print a translated multi-line paragraph, indenting every line the same way."""
+    for line in text.splitlines():
+        print(indent + line)
 
 
 def _confirm(prompt: str, default: bool = True, *, strict: bool = False) -> bool:
@@ -2226,7 +2327,7 @@ def _confirm(prompt: str, default: bool = True, *, strict: bool = False) -> bool
         return False
     if not answer:
         return default
-    return answer in {"y", "yes"}
+    return answer in {"y", "yes", "是"}
 
 
 def _err(msg: str) -> None:

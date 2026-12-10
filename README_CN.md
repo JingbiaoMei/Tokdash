@@ -107,6 +107,12 @@ tokdash setup
 
 仪表盘是由本地 FastAPI 应用提供的单页应用：精确的输入 / 缓存 / 输出 Token 明细、按工具与按模型的表格、贡献热力图、周 / 月 / 年的 **Report** 报告、按服务商的 **Quota** 额度窗口与重置倒计时，以及可以合并、对比多台机器的 **Servers** 标签页。点击任意截图即可打开[在线 Demo](https://tokdash.github.io/demo/)。
 
+<p align="center">
+  <a href="https://tokdash.github.io/demo/">
+    <img src="https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/docs/assets/demo-refresh-en-light.gif" alt="Tokdash 总览：点击刷新，再向下滚动到工具明细 — 点击体验在线 Demo" width="940" />
+  </a>
+</p>
+
 <table>
   <tr>
     <td align="center">

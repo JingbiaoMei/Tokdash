@@ -117,6 +117,12 @@ por provedor com contagens regressivas de reset, e uma aba **Servers** que
 combina e compara várias máquinas. Clique em qualquer captura para abrir a
 [demo ao vivo](https://tokdash.github.io/demo/).
 
+<p align="center">
+  <a href="https://tokdash.github.io/demo/">
+    <img src="https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/docs/assets/demo-refresh-en-light.gif" alt="Overview do Tokdash: clique em Refresh e rolagem até o detalhamento por ferramenta - clique para a demo ao vivo" width="940" />
+  </a>
+</p>
+
 <table>
   <tr>
     <td align="center">

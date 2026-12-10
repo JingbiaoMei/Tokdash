@@ -1,6 +1,8 @@
 """`tokdash serve` / `tui` / `report` and the opt-in access token."""
 from __future__ import annotations
 
+import os
+
 import pytest
 
 import tokdash.cli as cli
@@ -76,6 +78,7 @@ def test_a_token_that_cannot_be_read_stops_the_server(tmp_path, quiet_serve, mon
     assert not hasattr(cli.app.state, "access_config")
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no POSIX group/other permission bits; the check is POSIX-only")
 def test_world_readable_file_is_flagged(capsys, token_file):
     token_file.chmod(0o644)
     cli.serve("127.0.0.1", 55423, "info", open_browser=False, access_token_file=str(token_file))

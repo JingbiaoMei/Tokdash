@@ -3,6 +3,18 @@
   "source": "release-notes.json",
   "comment": "简体中文更新日志。项与 release-notes.json 按下标一一对齐；未翻译的版本回落英文。",
   "releases": {
+    "2.7.9": {
+      "fixed": [
+        "修复了一个安全问题：特制的链接可以在你的仪表盘中运行脚本，读取用量数据并修改设置。更新到此版本即可修复。"
+      ],
+      "added": [
+        "tokdash setup 开始时会先询问使用 English 还是 简体中文，之后的计划、每个问题和总结都会用所选语言显示。仪表盘首次打开时也会使用该语言，直到你在设置中改选其他语言。",
+        "已登录用户在自己的设备上通过 Tailscale Serve 打开的仪表盘，现在可以保存设置、授权配额并执行更新，不再是只读。设置 TOKDASH_TAILNET_WRITES=0 可关闭此功能。"
+      ],
+      "changed": [
+        "README 增加说明：用 pipx 安装后如果找不到 tokdash 命令，请运行 pipx ensurepath。"
+      ]
+    },
     "2.7.8": {
       "added": [
         "MiniMax 配额卡片现在可以从 MiniMax Code 的登录状态读取 M Plan 用量，机器上没有 MiniMax API 密钥或 mmx 登录时也能显示。Tokdash 不会刷新这份登录凭据：MiniMax Code 关闭太久、凭据过期后，卡片会提示登录已过期，重新打开 MiniMax Code 即可恢复。",

@@ -316,7 +316,7 @@ allowed to rewind the clock.
    environment that has `cairosvg`. The committed pill was rendered through ImageMagick because
    `cairosvg` was unavailable, so it is correct but not byte-identical to the script's output.
 3. Verify on a throwaway run (never repoint the live pipx service at the checkout):
-   `PYTHONPATH=src python3 main.py`, then check `/api/usage` for reasonix rows,
+   `PYTHONPATH=src python3 -m tokdash serve`, then check `/api/usage` for reasonix rows,
    `/api/sessions?tool=reasonix`, and that the icon serves.
 4. Commit the Reasonix work as one commit, **separate** from the unrelated `companion/` changes
    already in the tree. Release per the AGENTS.md procedure when picked up.

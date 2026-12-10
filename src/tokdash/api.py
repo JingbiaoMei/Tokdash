@@ -107,6 +107,23 @@ def _normalize_public_base_path(value: str | None) -> str:
     return raw.rstrip("/")
 
 
+# Path segments of unreserved URL characters only. The prefix is written verbatim into
+# the dashboard's inline script, the service worker and the manifest, so a value a
+# request supplies must not be able to carry a quote, a backslash, or a closing tag.
+_SAFE_BASE_PATH = re.compile(r"(?:/[A-Za-z0-9._~-]+)+")
+
+
+def _request_supplied_base_path(value: str | None) -> str:
+    """A base path taken from a request (``?base=`` or a forwarding header), or "".
+
+    Anything outside the safe shape is dropped rather than escaped. ``?base=`` arrives in
+    a link anyone can send, and ``GET /?base=";…;x="`` used to run that script on the
+    dashboard's own origin, which can read the write token.
+    """
+    normalized = _normalize_public_base_path(value)
+    return normalized if normalized and _SAFE_BASE_PATH.fullmatch(normalized) else ""
+
+
 def _request_base_path(request: Optional[Request]) -> str:
     """Resolve the public URL prefix used for generated browser assets.
 
@@ -117,10 +134,10 @@ def _request_base_path(request: Optional[Request]) -> str:
     same public prefix without requiring service-level environment configuration.
     """
     if request is not None:
-        query_base = _normalize_public_base_path(request.query_params.get("base"))
+        query_base = _request_supplied_base_path(request.query_params.get("base"))
         if query_base:
             return query_base
-        header_base = _normalize_public_base_path(
+        header_base = _request_supplied_base_path(
             request.headers.get("x-forwarded-prefix") or request.headers.get("x-script-name")
         )
         if header_base:

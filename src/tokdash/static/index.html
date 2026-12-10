@@ -26609,7 +26609,7 @@
     // Token Composition Flow
     // ==========================================
     function resetTokenComposition() {
-      // A still-running animateCacheHitBar from the previous period writes its
+      // A still-running cache bar animation from the previous period writes its
       // stale percentage straight back over any width we set (anime keeps
       // ticking on the element no matter what we set). Stop it before the
       // widths below, so nothing can overwrite them.
@@ -26663,9 +26663,17 @@
         const bReason = document.getElementById('compReasoningBar');
         if (bIn) bIn.style.width = `${Math.max(1, inPctNum)}%`;
         if (bCache) {
-          if (window.TokDashAnimations && typeof window.TokDashAnimations.animateCacheHitBar === 'function') {
-            window.TokDashAnimations.animateCacheHitBar(bCache, cachePctNum);
+          // A share of the total, not a hit rate: the segment keeps the colour
+          // of its class (and of its legend dot), and only its width animates.
+          // Never animateCacheHitBar, which grades the colour like a hit rate.
+          const anims = window.TokDashAnimations;
+          if (anims && typeof anims.animateShareBar === 'function') {
+            anims.animateShareBar(bCache, cachePctNum);
           } else {
+            // No animation module yet, or an older cached one without
+            // animateShareBar: set the width directly, and take back any inline
+            // colour an earlier version painted, so the class colour shows here too.
+            bCache.style.backgroundColor = '';
             bCache.style.width = `${Math.max(1, cachePctNum)}%`;
           }
         }

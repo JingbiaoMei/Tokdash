@@ -53,7 +53,11 @@ struct TokdashCompanionApp: App {
     private let notificationDelegate: NotificationDelegate
 
     init() {
+        // Self-update: confirm a handoff from the previous version (if it started us) and
+        // finish or undo an interrupted update, before any scene or settings load.
+        let completedSelfUpdate = SelfUpdateController.handleLaunch(arguments: CommandLine.arguments)
         let s = CompanionStore()
+        if completedSelfUpdate { s.reconcileLaunchAtLoginAfterSelfUpdate() }
         _store = StateObject(wrappedValue: s)
         let del = NotificationDelegate()
         del.store = s
@@ -87,6 +91,7 @@ struct TokdashCompanionApp: App {
         Settings {
             SettingsView()
                 .environmentObject(store)
+                .environmentObject(SelfUpdateController.shared)
         }
         // Without this the Settings window clamps to the content's fixed frame and the
         // user can't drag it larger than its opening size. .contentMinSize lets it grow

@@ -9,7 +9,7 @@ namespace TokdashCompanion;
 /// SELECTED period - usage, active-time, quota and the glance's single source,
 /// concurrently. Mirrors the macOS CompanionStore.
 /// </summary>
-public sealed class CompanionStore : BindableBase
+public sealed partial class CompanionStore : BindableBase
 {
     private ITokdashClient _client;
     private CancellationTokenSource? _cts;

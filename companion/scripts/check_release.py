@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -159,6 +160,25 @@ def check_msix_packaging(version: str) -> None:
             fail(f"MSIX builder is missing {required!r} - {reason}")
 
 
+def check_update_signing() -> None:
+    """The companion self-updater and installers trust exactly the committed keys.
+
+    Every embedded copy of the key list must match companion/update-signing/public-keys.pem,
+    and the release workflow must sign with the protected environment secret.
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import update_signing  # noqa: E402  (sibling module; no third-party deps)
+
+    problems = update_signing.check()
+    if problems:
+        fail("update-signing keys are inconsistent:\n  " + "\n  ".join(problems))
+    vector = json.loads(
+        (COMPANION_ROOT / "update-signing" / "test-vector.json").read_text(encoding="utf-8")
+    )
+    if update_signing.normalize_key(vector["public_key_spki_b64"]) in update_signing.trusted_keys():
+        fail("the TEST-ONLY vector key must never be a trusted update-signing key")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--tag", help="Validate an expected companion-vX.Y.Z tag")
@@ -274,6 +294,7 @@ def main() -> None:
             fail(f"Windows portable builder is missing {required}")
 
     check_msix_packaging(version)
+    check_update_signing()
 
     workflows = REPO_ROOT / ".github" / "workflows"
     action_pattern = re.compile(r"^\s*uses:\s+([^@\s]+)@([^\s#]+)", re.MULTILINE)
@@ -310,6 +331,11 @@ def main() -> None:
         "TOKDASH_MSIX_IDENTITY_NAME",
         "if-no-files-found: error",
         "retention-days: 1",
+        # Detached update signatures: signed in the protected publish job only, with the
+        # environment secret, and uploaded beside the assets they cover.
+        "bash companion/scripts/sign_update_assets.sh",
+        "COMPANION_UPDATE_SIGNING_KEY: ${{ secrets.COMPANION_UPDATE_SIGNING_KEY }}",
+        'signatures=( Tokdash-Companion-*.sig )',
     ):
         if required not in release_workflow:
             fail(f"unsigned companion release workflow is missing {required!r}")
@@ -326,6 +352,12 @@ def main() -> None:
     ):
         if forbidden in release_workflow:
             fail(f"unsigned companion release workflow must not contain {forbidden!r}")
+
+    # The signing secret belongs to the protected publish job alone: no build job (which
+    # runs repository code on a runner before review of the tag) may see it.
+    publish_index = release_workflow.index("\n  publish:")
+    if "COMPANION_UPDATE_SIGNING_KEY" in release_workflow[:publish_index]:
+        fail("the update-signing secret may only be exposed to the publish job")
 
     if re.search(r"gh release upload[^\n]*\.msix", release_workflow):
         fail(

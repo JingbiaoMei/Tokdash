@@ -1,0 +1,6 @@
+{
+  "_comment": "TEST ONLY. An ECDSA P-256 / SHA-256 signature made by `openssl dgst -sha256 -sign` with a throwaway key whose private half was deleted the moment this file was written. It exists so the Swift (CryptoKit), C# (System.Security.Cryptography), shell (openssl) and PowerShell verifiers are all checked against the exact DER bytes the release workflow produces. This key is never trusted by a release build: the trusted keys live in public-keys.pem.",
+  "public_key_spki_b64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEIc0qhR9Klcv4NDBdtpV2wqhizusNPUn7ucbpa6Qk4bk1EDhzS+7BMaTANKhRpYI8CwzaOvscteMVdjliz8GOg==",
+  "message_b64": "VG9rZGFzaCBDb21wYW5pb24gdXBkYXRlLXNpZ25hdHVyZSB0ZXN0IHZlY3Rvci4gVEVTVCBPTkxZIC0gbmV2ZXIgdHJ1c3RlZCBieSBhIHJlbGVhc2UgYnVpbGQuCg==",
+  "signature_der_b64": "MEUCIQDuNvN1QiE8NEFG+5PFl2O4Uzw1K5+bHLjr9cZ6uKZQ2gIgUbsRpm5+iWsTc2DA0lC7SZn0NBgSHWO4SI97lBXIFiU="
+}

@@ -84,9 +84,15 @@ public sealed class CompanionSettings
     // v0.1.4 (which predates all of this) decodes with the feature off and every existing
     // preference intact.
 
-    /// <summary>Update checking is opt-in: the companion contacts no third party until asked.</summary>
-    /// <summary>On by default; the Settings checkbox is how you opt OUT.</summary>
-    public bool AutomaticUpdateChecks { get; set; } = true;
+    /// <summary>
+    /// Automatic update checks are opt-in: the companion contacts no third party until the
+    /// user ticks the box (or clicks Check now, which is a one-off). Stored under its own key
+    /// on purpose: 1.1.0 defaulted the old "AutomaticUpdateChecks" key to true and wrote it
+    /// for everyone, so a persisted true there records a default, not a choice. That key is
+    /// now ignored, and nobody is opted in without asking.
+    /// </summary>
+    [JsonPropertyName("UpdateCheckConsent")]
+    public bool AutomaticUpdateChecks { get; set; } = false;
     /// <summary>Last check ATTEMPT (success or failure) - the 24h throttle reads this.</summary>
     public DateTimeOffset? LastUpdateCheckAt { get; set; }
     /// <summary>Last version found newer than this build, and its validated release page.

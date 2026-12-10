@@ -290,3 +290,41 @@ Tokdash never refreshes or writes provider tokens. Quota snapshots are stored lo
 regression tests). With `TOKDASH_USAGE_DB=0` (local persistence opted out) nothing quota-related
 is written to disk at all: no history is kept, the background poller is disabled, and the Quota
 tab only shows transient in-memory results from a manual refresh.
+
+## Companion app updates
+
+The native companion apps (`companion/`) check GitHub for a newer companion release only with
+the user's consent ("Check for updates automatically" is off by default; "Check now" is an
+explicit click), and the Microsoft Store build never contacts GitHub. The check covers the
+companion only; the Tokdash server has its own version and update path.
+
+A direct-download companion (the macOS DMG, the Windows portable ZIP) can install an update in
+place, only when the user clicks "Install and restart". Trust rests on a detached signature,
+not on the download channel:
+
+- The release workflow signs every macOS and Windows companion asset with ECDSA P-256 / SHA-256
+  (`<asset>.sig`, DER, as written by `openssl dgst -sha256 -sign`). The private key lives only in
+  the `COMPANION_UPDATE_SIGNING_KEY` secret of the protected `companion-release-publish`
+  environment; no build job can read it.
+- Each companion build embeds the trusted public keys from
+  `companion/update-signing/public-keys.pem` and installs nothing whose signature fails to
+  verify against one of them (CryptoKit on macOS, `System.Security.Cryptography` on Windows).
+  A build with no embedded key never self-updates. The asset name, size, and version are
+  checked as well, and the downloaded app or executable must report the version the release
+  claims.
+- A file the app downloads itself carries no quarantine attribute on macOS, so Gatekeeper does
+  not assess it, and no Mark of the Web on Windows, so SmartScreen does not either. The
+  signature check stands in for both. The releases are not Apple-notarized or
+  Authenticode-signed today, so this signature is the only integrity guarantee after the
+  first install.
+- Installation is a staged swap beside the running app (same volume, atomic renames). The
+  previous version is kept until the new one confirms it started, and is restored on any
+  failure, including after a crash mid-swap. Settings and launch at login are unchanged.
+- Store (MSIX) installs are detected at runtime and never self-update.
+
+The one-line installers (`companion/install/install.sh` for macOS, `install.ps1` for Windows)
+perform the same signature check before installing. `--allow-unverified` /
+`-AllowUnverified` is the only way to skip it (for releases from before signing existed) and
+still requires a matching `SHA256SUMS`, which proves only that the download is intact, not who
+made it. Key generation and rotation are documented in
+[`companion/docs/RELEASE.md`](../companion/docs/RELEASE.md#update-signing).

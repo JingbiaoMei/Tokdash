@@ -103,10 +103,24 @@ internal static class Program
             string.Equals(arg, "--startup", StringComparison.OrdinalIgnoreCase));
         if (startupLaunch) Diag.Log("Started by the per-user launch-at-login entry.");
 
+        // Self-update handoff: the previous version started us and is waiting to hear that
+        // we run. Confirm, then wait for it to exit so the single-instance lock below is
+        // free. Never present in an ordinary launch.
+        if (SelfUpdater.ParseHandoff(args) is { } handoff)
+            SelfUpdater.CompleteHandoff(handoff.Pid, handoff.Token, TimeSpan.FromSeconds(15));
+
         // Single-instance guard: a second launch (e.g. at login while already
         // running) exits silently instead of spawning a second tray icon.
         using var singleton = new Mutex(initiallyOwned: true, name: @"Global\TokdashCompanion_SingleInstance", out bool createdNew);
         if (!createdNew) return;
+
+        // Finish (or undo) a self-update the last run started. The Store build never
+        // self-updates, so it has nothing to finish.
+        if (!PackagedApp.IsPackaged)
+        {
+            var recovery = SelfUpdater.RecoverOrFinalize(UpdateChecker.CurrentVersion, Environment.ProcessPath);
+            if (recovery != UpdateRecovery.None) Diag.Log($"self-update: {recovery}");
+        }
 
         // WPF Application must be created on the STA thread before any UI is used.
         // InitializeComponent() loads App.xaml, which sets ShutdownMode=OnExplicitShutdown.
@@ -173,6 +187,13 @@ internal static class Program
 
         // Keep the tray tooltip in sync with connection state + usage.
         app.Store.PropertyChanged += (_, _) => QueueTooltipUpdate();
+        // A self-update has handed over to the new version: quit through the same path as
+        // the tray menu's Exit, so the icon is removed and the instance lock released.
+        app.Store.QuitRequested += () => app.Dispatcher.BeginInvoke(() =>
+        {
+            _app?.CloseFlyout();
+            PostQuitMessage(0);
+        });
         // Opt-in low-quota notifications: show a tray balloon when a window crosses its threshold.
         app.Store.LowQuotaAlert += rows => app.Dispatcher.BeginInvoke(() => ShowLowQuotaBalloon(rows));
         // Reset-credit expiry balloons ride the same opt-in. A credit balloon opens the All

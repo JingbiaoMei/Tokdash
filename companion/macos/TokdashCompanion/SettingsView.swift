@@ -95,6 +95,11 @@ struct SettingsView: View {
                         Button(L10n.t("update_skip")) { store.skipUpdate(version: version) }
                     }
                 }
+                // Companion self-update (SelfUpdate.swift): Install when this copy can verify
+                // and replace itself, otherwise a caption saying why not.
+                if let version = store.updateAvailableVersion {
+                    SelfUpdateControls(version: version)
+                }
                 Text(store.lastUpdateCheckText)
                     .font(.caption)
                     .foregroundStyle(.secondary)

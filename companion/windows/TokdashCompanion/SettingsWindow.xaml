@@ -187,9 +187,15 @@
             <TextBlock x:Name="UpdateStatusText" Text="" FontSize="{StaticResource FontCaption}" TextWrapping="Wrap" Margin="0,0,0,6"/>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                 <Button x:Name="CheckUpdateBtn" Content="Check now" Click="CheckUpdate_Click" Padding="14,3" Margin="0,0,8,0"/>
+                <!-- Self-update: shown only when an update is available AND this portable copy
+                     can verify and replace itself (SelfUpdateBlock == None). -->
+                <Button x:Name="InstallUpdateBtn" Content="Install and restart" Click="InstallUpdate_Click" Padding="14,3" Margin="0,0,8,0" Visibility="Collapsed"/>
                 <Button x:Name="ViewUpdateBtn" Content="View update" Click="ViewUpdate_Click" Padding="14,3" Margin="0,0,8,0" Visibility="Collapsed"/>
                 <Button x:Name="SkipUpdateBtn" Content="Skip this version" Click="SkipUpdate_Click" Padding="14,3" Visibility="Collapsed"/>
             </StackPanel>
+            <!-- Install progress / failure, or why this copy cannot install updates itself. -->
+            <TextBlock x:Name="SelfUpdateText" Text="" FontSize="{StaticResource FontCaption}" TextWrapping="Wrap"
+                       Margin="0,0,0,4" Visibility="Collapsed"/>
             <TextBlock x:Name="LastCheckedText" Text="" FontSize="{StaticResource FontCaption}"
                        Foreground="{DynamicResource SettingsMuted}" Margin="0,0,0,16"/>
         </StackPanel>

@@ -363,6 +363,26 @@ enum L10n {
         "update_failed_offline": "Couldn't reach GitHub.",
         "update_failed_rate_limited": "GitHub rate limit reached. Try again later.",
         "update_failed_generic": "Update check failed.",
+
+        // Companion self-update (never the Tokdash server).
+        "self_update_install": "Install and restart",
+        "self_update_hint": "Downloads the release from GitHub, checks its signature, and restarts the companion. Your settings and launch at login are kept.",
+        "self_update_preparing": "Preparing update…",
+        "self_update_downloading": "Downloading update…",
+        "self_update_verifying": "Checking signature…",
+        "self_update_installing": "Installing…",
+        "self_update_restarting": "Restarting…",
+        "self_update_failed": "Update not installed: %@ This version is still in place.",
+        "self_update_err_not_found": "the release was not found on GitHub.",
+        "self_update_err_unsigned": "this release has no update signature. Use View update instead.",
+        "self_update_err_download": "the download did not complete.",
+        "self_update_err_signature": "the signature did not verify, so the download was discarded.",
+        "self_update_err_package": "the download is not a valid companion build.",
+        "self_update_err_os": "the new version needs a newer version of macOS.",
+        "self_update_err_folder": "the app could not be replaced in its folder.",
+        "self_update_err_relaunch": "the new version did not start.",
+        "self_update_block_location": "To install updates from here, move Tokdash Companion into Applications (or another folder you can write to) and open it from there.",
+        "self_update_block_dev": "Development builds don't update themselves.",
     ]
 
     // MARK: Simplified Chinese (zh-Hans)
@@ -667,6 +687,25 @@ enum L10n {
         "update_failed_offline": "无法连接 GitHub。",
         "update_failed_rate_limited": "已达到 GitHub 访问频率上限，请稍后再试。",
         "update_failed_generic": "检查更新失败。",
+
+        "self_update_install": "安装并重启",
+        "self_update_hint": "从 GitHub 下载新版本，校验签名后重启 Companion。设置和登录时启动会保留。",
+        "self_update_preparing": "正在准备更新…",
+        "self_update_downloading": "正在下载更新…",
+        "self_update_verifying": "正在校验签名…",
+        "self_update_installing": "正在安装…",
+        "self_update_restarting": "正在重启…",
+        "self_update_failed": "未安装更新：%@当前版本保持不变。",
+        "self_update_err_not_found": "在 GitHub 上找不到该版本。",
+        "self_update_err_unsigned": "该版本没有更新签名，请改用「查看更新」。",
+        "self_update_err_download": "下载未完成。",
+        "self_update_err_signature": "签名校验失败，已丢弃下载内容。",
+        "self_update_err_package": "下载内容不是有效的 Companion 版本。",
+        "self_update_err_os": "新版本需要更新的 macOS。",
+        "self_update_err_folder": "无法替换应用所在目录中的应用。",
+        "self_update_err_relaunch": "新版本未能启动。",
+        "self_update_block_location": "要在此处安装更新，请先把 Tokdash Companion 移到「应用程序」（或其他可写入的文件夹）并从那里打开。",
+        "self_update_block_dev": "开发版本不会自行更新。",
     ]
 
     /// Plural suffix for the current language ("s" in English, "" in Chinese).

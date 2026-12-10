@@ -1,6 +1,6 @@
 /**
  * TokDash v4 Animation System - Micro-Interactions
- * Handles chip hover/click spring pulses, cache hit rate progress bars,
+ * Handles chip hover/click spring pulses, cache hit rate and share bars,
  * filter row transitions, and settings panel reveals.
  */
 
@@ -62,13 +62,21 @@ function stopCacheBarAnims(barEl) {
   anims.forEach(stopAnimation);
 }
 
+// Stops whatever animateCacheHitBar or animateShareBar left running on the bar.
 export function stopCacheHitBar(barEl) {
   if (barEl) stopCacheBarAnims(barEl);
 }
 
+function clampPercentage(percentage) {
+  return Math.max(0, Math.min(100, Number(percentage) || 0));
+}
+
+// A hit-rate bar: its colour grades the rate itself (red, amber, green), so it
+// is animated along with the width. Not for a segment of a share-of-total bar,
+// whose colour names a category: see animateShareBar.
 export function animateCacheHitBar(barEl, percentage) {
   if (!barEl) return;
-  const pct = Math.max(0, Math.min(100, Number(percentage) || 0));
+  const pct = clampPercentage(percentage);
 
   let targetColor = '#ef4444'; // Red < 50%
   if (pct >= 80) {
@@ -98,6 +106,37 @@ export function animateCacheHitBar(barEl, percentage) {
       backgroundColor: targetColor,
       duration: 600,
       ease: 'inOutSine'
+    })
+  ];
+}
+
+// A segment of a share-of-total bar, such as the cache-read segment of the
+// Token Composition bar. Its colour is its CSS class, the one its legend dot
+// uses too, so only the width moves. Run through animateCacheHitBar, a 69.9%
+// cache share was graded like a hit rate and painted amber inline, the colour
+// of the Generation Output segment beside it.
+export function animateShareBar(barEl, percentage) {
+  if (!barEl) return;
+  const pct = clampPercentage(percentage);
+
+  // Stop first: a colour tween still in flight would write its colour back
+  // over the reset below on its next tick.
+  stopCacheBarAnims(barEl);
+  // Hand the colour back to the class, whatever painted it inline before: the
+  // hit-rate animation of an earlier page version, or an earlier paint.
+  barEl.style.backgroundColor = '';
+
+  if (respectsReducedMotion()) {
+    barEl.style.width = `${pct}%`;
+    return;
+  }
+
+  barEl.style.width = '0%';
+  barEl.__cacheBarAnims = [
+    animate(barEl, {
+      width: `${pct}%`,
+      duration: 1000,
+      ease: 'outExpo'
     })
   ];
 }
@@ -202,6 +241,7 @@ export function animateSettingsToggle(panelEl, isOpen, onComplete) {
 export default {
   initChipInteractions,
   animateCacheHitBar,
+  animateShareBar,
   stopCacheHitBar,
   animateFilterRowAdd,
   animateFilterRowRemove,

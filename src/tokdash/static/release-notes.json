@@ -1,6 +1,31 @@
 {
-  "current": "2.7.8",
+  "current": "2.7.9",
   "releases": [
+    {
+      "version": "2.7.9",
+      "date": "2026-12-10",
+      "sections": [
+        {
+          "type": "fixed",
+          "items": [
+            "Fixed a security issue: a crafted link to your dashboard could run script in it, read your usage and change settings. Updating to this version closes it."
+          ]
+        },
+        {
+          "type": "added",
+          "items": [
+            "tokdash setup asks for English or 简体中文 first and shows the plan, every question and the summary in that language. The dashboard opens in it too, until you pick another language in Settings.",
+            "A dashboard opened through Tailscale Serve by a signed-in user on their own device can now save settings, grant quota consent and run updates instead of being read-only. Set TOKDASH_TAILNET_WRITES=0 to turn this off."
+          ]
+        },
+        {
+          "type": "changed",
+          "items": [
+            "The README tells you to run pipx ensurepath when the tokdash command isn't found after installing with pipx."
+          ]
+        }
+      ]
+    },
     {
       "version": "2.7.8",
       "date": "2026-12-09",

@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2.7.9 - 2026-12-10
+
+### Security
+
+- A crafted link could run script on the dashboard. The base path a request supplied through `?base=`, `X-Forwarded-Prefix` or `X-Script-Name` was written verbatim into the page's inline script, the service worker and the manifest, so a link such as `http://127.0.0.1:55423/?base=";…;x="` ran on the dashboard's own origin, where it could read usage data and the write token and then change settings or start an update. Request-supplied base paths are now accepted only as plain path segments of unreserved URL characters, and anything else is ignored; `TOKDASH_PUBLIC_BASE_PATH`, which the operator sets, is unchanged. Every release from 1.0.0 to 2.7.8 is affected. (#315)
+
+### Added
+
+- `tokdash setup` asks for English or 简体中文 first and prints the plan, every question and the summary in that language. Enter keeps the language the last setup saved, or picks Chinese when the locale is Chinese, and `TOKDASH_SETUP_LANG` answers in advance, so `--auto` can print in Chinese too. The choice is saved as `language` in `config.json` once setup applies, and a browser with no language of its own opens the dashboard in it. `--json`, doctor, update, uninstall and the TUI stay English. (#312)
+- A dashboard opened through Tailscale Serve by a signed-in user on a user-owned device is treated as local for writes, so the Update button, settings and quota consent work there instead of being read-only. It applies only when the server is bound to loopback, `Host` is a MagicDNS machine name, `Tailscale-User-Login` is present without `Tailscale-Funnel-Request`, Origin/Referer is that page's own https origin, and the per-process write token is sent. `TOKDASH_TAILNET_WRITES=0` turns it off; tagged devices keep the pairing path for updates. (#314)
+
+### Changed
+
+- The README's quick start and install sections tell you to run `pipx ensurepath` when `tokdash` is not found after a pipx install, in all six languages. (#311)
+- `docs/development/ROADMAP.md` lists the open work in one table with its status and tracking issue, marks what has shipped, and records the follow-ups found while building the open items. (#316)
+
 ## 2.7.8 - 2026-12-09
 
 ### Added

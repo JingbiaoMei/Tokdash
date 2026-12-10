@@ -1,6 +1,7 @@
 import Foundation
 
-/// Tokdash API client. Read-only; never writes, never polls providers.
+/// Tokdash API client. Read-only; never writes, never polls providers. (The one write
+/// the companion makes, Settings -> Server update, has its own client in BackendUpdate.swift.)
 ///
 /// All network happens off the main actor; the companion store applies results
 /// on the main actor. Decoding is additive: unknown fields are ignored and
@@ -37,7 +38,8 @@ actor TokdashClient {
             return RouteProbe(address: address, health: health.service == "tokdash" ? health : nil,
                               milliseconds: Date().timeIntervalSince(start) * 1000)
         } catch {
-            return RouteProbe(address: address, health: nil, milliseconds: 0, failure: error as? TokdashError)
+            return RouteProbe(address: address, health: nil, milliseconds: 0,
+                              failure: error as? TokdashError ?? .other(error))
         }
     }
 
@@ -76,13 +78,23 @@ actor TokdashClient {
         try Task.checkCancellation()
         routeStatus = probes
         let good = Self.selectRoutes(server, probes: probes)
-        guard let first = good.first, let health = first.health else {
-            throw !probes.isEmpty && probes.allSatisfy { $0.failure == .busy } ? TokdashError.busy : TokdashError.offline
-        }
+        guard let first = good.first, let health = first.health else { throw Self.aggregateProbeFailure(probes) }
         if self.server?.instanceId == nil { self.server?.instanceId = health.instanceId }
         verifiedRoutes = good.compactMap { URL(string: $0.address) }
         baseURL = verifiedRoutes[0]
         return health
+    }
+
+    /// No verified route answered. Report the failure every address shares (all refused:
+    /// "not running"; all 401: "not authorized"), and only fall back to the generic offline
+    /// failure when they differ - one class per host, never a guess (contract §Connection
+    /// problems).
+    nonisolated static func aggregateProbeFailure(_ probes: [RouteProbe]) -> TokdashError {
+        if !probes.isEmpty && probes.allSatisfy({ $0.failure == .busy }) { return .busy }
+        let failures = probes.compactMap(\.failure)
+        guard !failures.isEmpty, failures.count == probes.count else { return .offline }
+        let problems = failures.map { ConnectionProblem.classify($0) }
+        return problems.allSatisfy({ $0 == problems[0] }) ? failures[0] : .offline
     }
 
     nonisolated static func selectRoutes(_ server: CompanionServerSettings, probes: [RouteProbe]) -> [RouteProbe] {
@@ -182,7 +194,9 @@ actor TokdashClient {
                 return data
             } catch {
                 try Task.checkCancellation()
-                let retry = (error as? TokdashError) == .offline || (error as? TokdashError) == .timeout
+                // Transport failures may be this route's alone; an HTTP answer is the
+                // daemon's and is never hidden by asking another address of the same daemon.
+                let retry = (error as? TokdashError).map(Self.isRouteFailure) ?? false
                 if !retry || index == candidates.count - 1 { throw error }
             }
         }
@@ -201,21 +215,59 @@ actor TokdashClient {
             guard let http = response as? HTTPURLResponse else {
                 throw TokdashError.badResponse
             }
-            if http.statusCode == 503 {
-                throw TokdashError.busy
-            }
-            guard (200..<300).contains(http.statusCode) else {
-                throw TokdashError.httpStatus(http.statusCode)
-            }
+            if let failure = Self.statusError(http.statusCode, body: data) { throw failure }
             return data
         } catch let error as TokdashError {
             throw error
-        } catch let error as URLError where error.code == .timedOut {
-            throw TokdashError.timeout
-        } catch let error as URLError where error.code == .cannotConnectToHost || error.code == .cannotFindHost || error.code == .networkConnectionLost {
-            throw TokdashError.offline
+        } catch let error as URLError {
+            throw Self.classify(error)
         } catch {
             throw TokdashError.other(error)
+        }
+    }
+
+    nonisolated static func isRouteFailure(_ error: TokdashError) -> Bool {
+        switch error {
+        case .offline, .timeout, .refused, .unreachable, .tls: return true
+        default: return false
+        }
+    }
+
+    /// Map a non-2xx answer to its error: 503 is busy (never offline); 401/403 keep the
+    /// status and the body's error code, so a future access-token 401 stays
+    /// distinguishable; everything else keeps its status. Nil for a 2xx.
+    nonisolated static func statusError(_ status: Int, body: Data?) -> TokdashError? {
+        if (200..<300).contains(status) { return nil }
+        if status == 503 { return .busy }
+        if status == 401 || status == 403 { return .unauthorized(status, code: ConnectionProblem.errorCode(body)) }
+        return .httpStatus(status)
+    }
+
+    /// Classify a transport failure (contract §Connection problems): refused means nothing
+    /// listens; DNS and unreachable hosts or networks are "can't reach"; certificate and
+    /// TLS failures are their own class; anything without detail is generic offline.
+    nonisolated static func classify(_ error: URLError) -> TokdashError {
+        switch error.code {
+        case .timedOut:
+            return .timeout
+        case .cannotConnectToHost:
+            // CFNetwork carries the POSIX errno: 61 ECONNREFUSED; 51/64/65 network down,
+            // host down, no route to host. Without one, refused is by far the common cause.
+            switch (error as NSError).userInfo["_kCFStreamErrorCodeKey"] as? Int {
+            case 51, 64, 65: return .unreachable
+            default: return .refused
+            }
+        case .cannotFindHost, .dnsLookupFailed, .notConnectedToInternet, .networkConnectionLost,
+             .internationalRoamingOff, .dataNotAllowed, .callIsActive:
+            return .unreachable
+        case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+             .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot, .clientCertificateRejected,
+             .clientCertificateRequired, .appTransportSecurityRequiresSecureConnection:
+            return .tls
+        case .badServerResponse, .cannotParseResponse, .cannotDecodeContentData, .cannotDecodeRawData:
+            return .badResponse
+        default:
+            return .other(error)
         }
     }
 
@@ -242,14 +294,25 @@ enum TokdashError: Error, Equatable {
     case httpStatus(Int)
     case decode(Error)
     case other(Error)
+    /// Connection refused: nothing listens on that port (contract §Connection problems).
+    case refused
+    /// DNS failure, host or network unreachable, connection dropped.
+    case unreachable
+    /// Certificate or TLS failure.
+    case tls
+    /// HTTP 401/403, with the body's machine-readable error code when it has one.
+    case unauthorized(Int, code: String?)
 
     static func == (lhs: TokdashError, rhs: TokdashError) -> Bool {
         switch (lhs, rhs) {
         case (.badBaseURL, .badBaseURL), (.badResponse, .badResponse),
-             (.timeout, .timeout), (.offline, .offline), (.busy, .busy):
+             (.timeout, .timeout), (.offline, .offline), (.busy, .busy),
+             (.refused, .refused), (.unreachable, .unreachable), (.tls, .tls):
             return true
         case (.httpStatus(let a), .httpStatus(let b)):
             return a == b
+        case (.unauthorized(let a, let ac), .unauthorized(let b, let bc)):
+            return a == b && ac == bc
         default:
             return false
         }

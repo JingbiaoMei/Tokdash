@@ -8,7 +8,7 @@ private enum MultiServerAttempt: Sendable {
     /// One server's fetch group; optional decorations fail independently.
     case success(CompanionServerSettings, usage: UsageResponse, activeMs: Int?, quota: QuotaResponse,
                  insights: InsightsResponse?, stats: StatsResponse?)
-    case failure(CompanionServerSettings, busy: Bool, wrongService: Bool)
+    case failure(CompanionServerSettings, busy: Bool, wrongService: Bool, problem: ConnectionProblem?)
 }
 
 // Keep the task-group payload nominal: the optimized Swift build on newer macOS
@@ -24,6 +24,10 @@ private struct ResolvedServer: Sendable {
 @MainActor
 final class CompanionStore: NSObject, ObservableObject {
     @Published private(set) var connectionState: ConnectionState = .connecting
+    /// The classified failure behind an offline/busy/restarting state (contract
+    /// §Connection problems): its header label, banner and hint. Nil while connecting or
+    /// connected.
+    @Published private(set) var problem: ConnectionProblem? = nil
     @Published private(set) var snapshot: Snapshot? = nil
     @Published private(set) var lastError: String? = nil
     @Published var settings: CompanionSettings
@@ -140,7 +144,11 @@ final class CompanionStore: NSObject, ObservableObject {
     /// Connection state for display. Only the connected state is prefixed with the
     /// server label; the failure states are about reachability, not which host.
     var connectionLabel: String {
-        connectionState == .connected ? L10n.t("server_connected", serverLabel) : connectionState.label
+        switch connectionState {
+        case .connected: return L10n.t("server_connected", serverLabel)
+        case .offline, .busy: return problem?.connectionLabel ?? connectionState.label
+        default: return connectionState.label
+        }
     }
 
     /// True when a base URL is usable: an absolute http/https URL with a host. Every
@@ -578,7 +586,9 @@ final class CompanionStore: NSObject, ObservableObject {
                 settings.servers[index].instanceId = identity
                 settings.save()
             }
+            if let server = enabledServers.first { noteHealthVersion(server.id, health.version) }
 
+            problem = nil
             connectionState = .connected
 
             // Fetch each section independently so one failed request no longer
@@ -598,9 +608,18 @@ final class CompanionStore: NSObject, ObservableObject {
             async let glanceAttempt = Self.fetchGlance(client, source: glanceSource, period: period, offset: offset)
 
             var usageFailed = false, usageBusy = false, quotaFailed = false, quotaBusy = false
+            var usageProblem: ConnectionProblem?, quotaProblem: ConnectionProblem?
             var usage: UsageResponse?, quota: QuotaResponse?
-            do { usage = try await usageAttempt } catch let e as TokdashError { usageFailed = true; if case .busy = e { usageBusy = true } } catch { usageFailed = true }
-            do { quota = try await quotaAttempt } catch let e as TokdashError { quotaFailed = true; if case .busy = e { quotaBusy = true } } catch { quotaFailed = true }
+            do { usage = try await usageAttempt } catch {
+                usageFailed = true
+                if case .busy? = error as? TokdashError { usageBusy = true }
+                usageProblem = ConnectionProblem.classify(error)
+            }
+            do { quota = try await quotaAttempt } catch {
+                quotaFailed = true
+                if case .busy? = error as? TokdashError { quotaBusy = true }
+                quotaProblem = ConnectionProblem.classify(error)
+            }
             let activeMs = await activeAttempt
             let glance = await glanceAttempt
             // A superseded request must not mutate the new instance's last-good data.
@@ -619,8 +638,14 @@ final class CompanionStore: NSObject, ObservableObject {
             let allFailed = usageFailed && quotaFailed
             if allFailed {
                 // Health ok but both real endpoints failed. If both were 503, the service
-                // is busy: show the Busy banner + dimmed last-good, not Connected.
-                if usageBusy && quotaBusy { connectionState = .busy }
+                // is busy: show the Busy banner + dimmed last-good, not Connected. Any other
+                // failure both share (refused mid-cycle, a 401 from a server whose /health
+                // is public) is shown as its class; mixed failures stay inline.
+                if usageBusy && quotaBusy {
+                    applyFailure(ConnectionProblem(kind: .starting, status: 503))
+                } else if let shared = usageProblem, shared == quotaProblem {
+                    applyFailure(shared)
+                }
                 failures += 1
                 partial = false
             } else {
@@ -641,16 +666,11 @@ final class CompanionStore: NSObject, ObservableObject {
                 if !fresh.isEmpty { postLowQuotaNotification(fresh) }
                 postCreditExpiryNotificationsIfNeeded(snap)
             }
-        } catch let error as TokdashError {
-            if Task.isCancelled { return }
-            failures += 1
-            partial = false
-            applyError(error)
         } catch {
             if Task.isCancelled { return }
             failures += 1
             partial = false
-            applyError(.other(error))
+            applyFailure(ConnectionProblem.classify(error))
         }
     }
 
@@ -813,11 +833,15 @@ final class CompanionStore: NSObject, ObservableObject {
         let attempts: [MultiServerAttempt] = await withTaskGroup(of: MultiServerAttempt.self) { group in
             for server in servers {
                 group.addTask {
-                    guard let response = resolved[server.id] else { return .failure(server, busy: false, wrongService: false) }
+                    guard let response = resolved[server.id] else {
+                        return .failure(server, busy: false, wrongService: false, problem: nil)
+                    }
                     let client = response.client
                     do {
                         let health = try response.health.get()
-                        guard health.service == "tokdash" else { return .failure(server, busy: false, wrongService: true) }
+                        guard health.service == "tokdash" else {
+                            return .failure(server, busy: false, wrongService: true, problem: nil)
+                        }
                         async let usage = Self.fetchUsage(client, period: period, offset: offset)
                         async let quota = client.quota()
                         // Active time is an optional decoration (rule 6): a failed read
@@ -828,10 +852,12 @@ final class CompanionStore: NSObject, ObservableObject {
                         return .success(server, usage: values.0, activeMs: values.2, quota: values.1,
                                         insights: values.3.insights, stats: values.3.stats)
                     } catch let error as TokdashError {
-                        if case .busy = error { return .failure(server, busy: true, wrongService: false) }
-                        return .failure(server, busy: false, wrongService: false)
+                        if case .busy = error {
+                            return .failure(server, busy: true, wrongService: false, problem: ConnectionProblem.classify(error))
+                        }
+                        return .failure(server, busy: false, wrongService: false, problem: ConnectionProblem.classify(error))
                     } catch {
-                        return .failure(server, busy: false, wrongService: false)
+                        return .failure(server, busy: false, wrongService: false, problem: ConnectionProblem.classify(error))
                     }
                 }
             }
@@ -851,7 +877,7 @@ final class CompanionStore: NSObject, ObservableObject {
             return (server, usage, activeMs, quota, insights, stats)
         }
         failedServerIDs = Set(attempts.compactMap { attempt in
-            guard case let .failure(server, _, _) = attempt else { return nil }
+            guard case let .failure(server, _, _, _) = attempt else { return nil }
             return server.id
         })
         failedServerLabels = servers.filter { failedServerIDs.contains($0.id) }.map(\.label)
@@ -863,13 +889,18 @@ final class CompanionStore: NSObject, ObservableObject {
         guard !results.isEmpty else {
             failures += 1
             partial = false
-            if attempts.allSatisfy({ if case .failure(_, busy: true, wrongService: false) = $0 { return true }; return false }) {
-                connectionState = .busy
-                lastError = "Tokdash is busy"
-            } else if attempts.allSatisfy({ if case .failure(_, busy: false, wrongService: true) = $0 { return true }; return false }) {
+            if attempts.allSatisfy({ if case .failure(_, busy: true, wrongService: false, _) = $0 { return true }; return false }) {
+                applyFailure(ConnectionProblem(kind: .starting, status: 503))
+            } else if attempts.allSatisfy({ if case .failure(_, busy: false, wrongService: true, _) = $0 { return true }; return false }) {
+                problem = nil
                 connectionState = .wrongService
             } else {
-                connectionState = .offline
+                // One class when every server failed the same way, else the generic one.
+                let problems = attempts.map { attempt -> ConnectionProblem in
+                    if case let .failure(_, _, _, problem?) = attempt { return problem }
+                    return ConnectionProblem(kind: .timedOut)
+                }
+                applyFailure(ConnectionProblem.common(problems))
             }
             return
         }
@@ -1050,25 +1081,114 @@ final class CompanionStore: NSObject, ObservableObject {
             timestamp: rows.compactMap(\.timestamp).min())
     }
 
-    private func applyError(_ error: TokdashError) {
-        switch error {
-        case .busy:
-            connectionState = .busy
-            lastError = "Tokdash is busy"
-        case .offline, .timeout:
-            connectionState = .offline
-            lastError = "Tokdash is not reachable"
-        case .httpStatus(let code):
-            if code == 503 {
-                connectionState = .busy
-                lastError = "Tokdash is busy"
-            } else {
-                connectionState = .offline
-                lastError = "HTTP \(code)"
-            }
-        default:
-            connectionState = .offline
-            lastError = "\(error)"
+    /// Show a classified failure (contract §Connection problems). When every failing
+    /// server is one the companion is updating and the failure looks like its planned
+    /// outage, the state is restarting; a 503 within ``rebuildWindow`` of a version change
+    /// gets the rebuilding wording.
+    func applyFailure(_ failure: ConnectionProblem) {
+        var problem = failure
+        let enabled = settings.servers.filter(\.enabled).map(\.id)
+        let failed = failedServerIDs.isEmpty ? enabled : settings.servers.map(\.id).filter { failedServerIDs.contains($0) }
+        if problem.isOutage, !failed.isEmpty, failed.allSatisfy({ updatingServers[$0] != nil }) {
+            self.problem = ConnectionProblem.restarting(for: updatingServers[failed[0]] ?? nil)
+            connectionState = .restarting
+            lastError = self.problem?.title
+            return
+        }
+        if problem.kind == .starting, failed.count == 1, recentlyUpdated(failed[0]) { problem.rebuilding = true }
+        self.problem = problem
+        connectionState = problem.isAmber ? .busy : .offline
+        lastError = problem.title
+    }
+
+    // MARK: - Server update hooks (contract §Server update)
+
+    /// Servers whose update the companion is driving (id -> target version), so their
+    /// planned outage reads as "restarting", never "offline".
+    private var updatingServers: [String: String?] = [:]
+    private var lastHealthVersion: [String: String] = [:]
+    private var versionChangedAt: [String: Date] = [:]
+    static let rebuildWindow: TimeInterval = 15 * 60
+
+    /// Settings -> Server update. Owned by the store, not the window, so a running update
+    /// keeps being watched (and keeps reading "restarting") after Settings closes.
+    lazy var serverUpdate = BackendUpdater(store: self)
+
+    /// The Settings server-update flow is running a job on this server.
+    func markServerUpdating(_ serverID: String, target: String?) {
+        updatingServers[serverID] = .some(target)
+    }
+
+    /// The job ended. A success also counts as a version change (the new version may
+    /// answer 503 while it re-reads its data), and the flyout refreshes at once.
+    func serverUpdateFinished(_ serverID: String, succeeded: Bool) {
+        updatingServers.removeValue(forKey: serverID)
+        if succeeded { versionChangedAt[serverID] = Self.now }
+        refresh()
+        fetchServerUpdateInfo()
+    }
+
+    func isServerUpdating(_ serverID: String) -> Bool { updatingServers[serverID] != nil }
+
+    private func noteHealthVersion(_ serverID: String, _ version: String) {
+        guard !version.isEmpty else { return }
+        if let previous = lastHealthVersion[serverID], previous != version { versionChangedAt[serverID] = Self.now }
+        lastHealthVersion[serverID] = version
+    }
+
+    private func recentlyUpdated(_ serverID: String) -> Bool {
+        guard let at = versionChangedAt[serverID] else { return false }
+        return Self.now.timeIntervalSince(at) < Self.rebuildWindow
+    }
+
+    // MARK: - Banner
+
+    var showsBanner: Bool {
+        switch connectionState {
+        case .offline, .busy, .wrongService, .restarting: return true
+        case .connecting, .connected: return false
+        }
+    }
+
+    var bannerTitle: String {
+        switch connectionState {
+        case .offline, .busy, .restarting:
+            if let problem { return problem.title }
+            return L10n.t(connectionState == .busy ? "banner_busy_title" : "banner_offline_title")
+        case .wrongService: return L10n.t("banner_wrong_title")
+        case .connecting, .connected: return ""
+        }
+    }
+
+    var bannerBody: String {
+        switch connectionState {
+        case .offline, .busy, .restarting:
+            if let problem { return problem.body }
+            return L10n.t(connectionState == .busy ? "banner_busy_body" : "banner_offline_body")
+        case .wrongService: return L10n.t("banner_wrong_body")
+        case .connecting, .connected: return ""
+        }
+    }
+
+    /// Last-good data is dimmed while the server is failing, busy or restarting.
+    var dimsLastGood: Bool {
+        connectionState == .offline || connectionState == .busy || connectionState == .restarting
+    }
+
+    /// Banner buttons (spec §3): red classes get Retry + Settings, a wrong service only
+    /// Settings; amber states (busy, rebuilding, restarting) retry on their own.
+    var bannerActions: [String] {
+        switch connectionState {
+        case .offline: return ["retry", "settings"]
+        case .wrongService: return ["settings"]
+        default: return []
+        }
+    }
+
+    var dotColor: Color {
+        switch connectionState {
+        case .offline, .busy: return (problem?.isAmber ?? (connectionState == .busy)) ? .orange : .red
+        default: return connectionState.dotColor
         }
     }
 
@@ -1760,8 +1880,15 @@ final class CompanionStore: NSObject, ObservableObject {
         // Append "· stale" only when last-good data is older than the refresh window
         // (60s while open, 600s while closed) and the last fetch failed (offline/busy).
         let window: TimeInterval = isOpen ? 60 : 600
-        if (connectionState == .offline || connectionState == .busy) && age > window { text += L10n.t("stale_suffix") }
-        if !failedServerLabels.isEmpty { text += " · " + L10n.t("servers_unavailable", failedServerLabels.joined(separator: ", ")) }
+        if (connectionState == .offline || connectionState == .busy || connectionState == .restarting) && age > window {
+            text += L10n.t("stale_suffix")
+        }
+        // A server the companion is updating is restarting, not unavailable.
+        let failed = settings.servers.filter { failedServerIDs.contains($0.id) }
+        let unavailable = failed.filter { !isServerUpdating($0.id) }.map(\.label)
+        let restarting = failed.filter { isServerUpdating($0.id) }.map(\.label)
+        if !unavailable.isEmpty { text += " · " + L10n.t("servers_unavailable", unavailable.joined(separator: ", ")) }
+        if !restarting.isEmpty { text += " · " + L10n.t("servers_restarting", restarting.joined(separator: ", ")) }
         return text
     }
 
@@ -1777,6 +1904,7 @@ final class CompanionStore: NSObject, ObservableObject {
         case .busy: return L10n.t("tooltip_busy")
         case .offline: return L10n.t("tooltip_offline")
         case .wrongService: return L10n.t("tooltip_not_tokdash")
+        case .restarting: return L10n.t("tooltip_restarting")
         }
     }
 }
@@ -1787,6 +1915,9 @@ enum ConnectionState {
     case busy
     case offline
     case wrongService
+    /// The planned outage of an update the companion is driving (contract §Server
+    /// update): amber, no Retry, never "Offline".
+    case restarting
 
     var label: String {
         switch self {
@@ -1797,6 +1928,7 @@ enum ConnectionState {
         case .busy: return L10n.t("busy")
         case .offline: return L10n.t("offline")
         case .wrongService: return L10n.t("not_tokdash")
+        case .restarting: return L10n.t("conn_restarting")
         }
     }
 
@@ -1804,7 +1936,7 @@ enum ConnectionState {
         switch self {
         case .connecting: return .orange
         case .connected: return .green
-        case .busy: return .orange
+        case .busy, .restarting: return .orange
         case .offline, .wrongService: return .red
         }
     }

@@ -87,9 +87,11 @@ host. See `docs/IMPLEMENTATION_SPEC.md` §10.
 ## Out of scope
 
 Electron, Tauri, webview, telemetry, credential scanning, third-party UI
-frameworks, installing or updating the Tokdash server. The companion is a
-read-only client; the only thing it ever installs is a signed update of itself,
-when the user asks.
+frameworks, installing the Tokdash server. The companion is a read-only client
+with two deliberate exceptions, both on the user's click: it installs a signed
+update of itself, and Settings -> Server update asks the selected server to run
+its own update (`contract/COMPANION_API.md` "Server update (the one write)").
+The companion never installs or updates the server itself.
 
 ## Status
 

@@ -168,7 +168,7 @@ final class ContractV11Tests: XCTestCase {
             .filter { $0.hasSuffix(".json") }
             .map { String($0.dropLast(".json".count)) }
             .sorted()
-        XCTAssertEqual(files.count, 20, "expected/ file count changed; extend the loader")
+        XCTAssertEqual(files.count, 22, "expected/ file count changed; extend the loader")
         for name in files {
             let doc = try expectedDocument(name)
             let expected = try sub(doc, "expected")
@@ -193,6 +193,10 @@ final class ContractV11Tests: XCTestCase {
             case "partial": try assertPartial(doc, expected)
             case "partial-failure": try assertPartialFailure(doc, expected)
             case "provider-error": try assertProviderError(doc, expected)
+            // Tables rather than one store cycle: ConnectionProblemTests and
+            // ServerUpdateTests execute every row of these two files.
+            case "connection-problems": XCTAssertNotNil(expected["cases"] as? [[String: Any]])
+            case "server-update": XCTAssertNotNil(expected["inspect"] as? [[String: Any]])
             default: XCTFail("case file not covered by the loader: \(name)")
             }
         }

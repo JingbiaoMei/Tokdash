@@ -1,0 +1,13 @@
+{
+  "eligible": true,
+  "reason": null,
+  "method": "pipx",
+  "current": "2.7.8",
+  "target": "2.7.9",
+  "update_check_enabled": true,
+  "remote_updates_enabled": false,
+  "manual_command": "tokdash update",
+  "latest_job": null,
+  "plane": "local",
+  "enrolled": false
+}

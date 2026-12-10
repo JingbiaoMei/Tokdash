@@ -9,9 +9,11 @@ Tokdash exposes a local HTTP API (FastAPI) for querying token usage, costs, and 
   both load their scripts from a third-party CDN onto the dashboard's origin. This page is
   the reference.
 
-All endpoints return JSON. The API is unauthenticated and intended to bind to loopback
-only. **State-changing requests are gated** (loopback bind + Host/Origin allowlist +
-per-session token); see [`docs/SECURITY.md`](../SECURITY.md) and `PUT /api/pricing-db` below.
+All endpoints return JSON. The API is unauthenticated by default and intended to bind to
+loopback only; an opt-in [access token](#access-token-opt-in) can require one from every
+client outside this machine. **State-changing requests are gated** (loopback bind +
+Host/Origin allowlist + per-session token); see [`docs/SECURITY.md`](../SECURITY.md) and
+`PUT /api/pricing-db` below.
 
 ---
 
@@ -22,6 +24,9 @@ per-session token); see [`docs/SECURITY.md`](../SECURITY.md) and `PUT /api/prici
 | `GET` | `/health` | Liveness probe (with a Tokdash fingerprint) |
 | `GET` | `/api/version` | Runtime version + setup install method |
 | `GET` | `/api/csrf-token` | Per-session write token (local pages only: loopback or a signed-in Tailscale Serve page) |
+| `POST` | `/api/access/login` | Trade the access token for a browser sign-in cookie (only with an access token configured) |
+| `POST` | `/api/access/logout` | Clear and revoke that cookie |
+| `GET` | `/api/access/status` | How this request passed the access gate |
 | `GET` | `/api/update-check` | Opt-in cached PyPI version check (read-only) |
 | `POST` | `/api/update-check/consent` | Persist one-time update-check consent (write-gated) |
 | `GET` | `/api/update/capability` | Click-to-update eligibility, target, and write plane (live job details require a local page or a session) |
@@ -112,6 +117,9 @@ the month is 1 day, not 30.
 
 Liveness check. Carries a distinctive `service`/`version` fingerprint so a port probe can
 tell "this is Tokdash" rather than trusting a generic `{"status":"ok"}` any app could return.
+With an [access token](#access-token-opt-in) configured it is gated like every other route,
+so a probe from another machine without the token gets `401 access_token_required`, which
+also tells it something answers there.
 
 `instance_id` identifies this daemon, so a dashboard that reaches one machine over
 several URLs (loopback, Serve name, SSH forward) can recognise it as one server instead
@@ -176,6 +184,91 @@ tailnet machine cannot read it).
 ```json
 { "token": "<per-session-token>" }
 ```
+
+The [access token](#access-token-opt-in) never unlocks this route: it answers only the local
+pages above, and from outside this machine they must also have passed the access gate.
+
+---
+
+## Access token (opt-in)
+
+With `TOKDASH_ACCESS_TOKEN` or `TOKDASH_ACCESS_TOKEN_FILE` set (see
+[`CONFIG.md`](CONFIG.md#server--cache)), every route in this reference, `/` and the static
+files included, requires the token from any request that does not come from this machine:
+a loopback peer with a loopback `Host`, or a local tool connecting to a LAN-IP bind at that
+address, with no forwarding header (`X-Forwarded-For` and friends). With
+`TOKDASH_ACCESS_TOKEN_LOOPBACK=require`, from every request. Unset, nothing changes.
+
+Send it as a header; it is never read from a URL:
+
+```bash
+printf 'header = "Authorization: Bearer %s"\n' "$(cat ~/.tokdash/access-token)" |
+  curl -s -K - "http://<host>:55423/api/usage?period=today"
+```
+
+(Passing it with `-H` works too, but puts it in curl's arguments, where other local users can
+see it.) Browsers sign in through `POST /api/access/login` below instead.
+
+The token grants **reads only**: it is not an input to the write gate, `/api/csrf-token` or the
+update plane, and from outside this machine those still apply their own rules on top of it.
+
+**Refusals**
+
+| Status | `error` | Meaning |
+|---|---|---|
+| `401` | `access_token_required` | No token, or no valid sign-in cookie. `WWW-Authenticate: Bearer realm="tokdash"`. A browser asking for `/` gets the HTML sign-in page with this status instead of JSON. |
+| `401` | `access_token_invalid` | A bearer token (or a login token) that does not match. Answered after a one-second pause; counts toward the lockout. `WWW-Authenticate` adds `error="invalid_token"`. |
+| `429` | `access_token_rate_limited` | 20 wrong tokens from this address in 10 minutes. `Retry-After` gives the seconds left. The right token is refused too until then. |
+| `503` | `access_token_misconfigured` | A token is configured but cannot be used (for example a missing file) and the app was not started by `tokdash serve`, which would have refused to start. |
+
+Each body also carries a human-readable `detail`:
+
+```json
+{ "error": "access_token_required", "detail": "This Tokdash server requires an access token. ..." }
+```
+
+A `401` passes through the CORS middleware like any response, so a page on an admitted origin
+can read the code. `Access-Control-Allow-Credentials` is never sent.
+
+### `POST /api/access/login`
+
+Trades the token for a browser session. Body: JSON only (`Content-Type: application/json`),
+at most 4 KiB.
+
+```json
+{ "token": "<access token>" }
+```
+
+**Response** `200`:
+
+```json
+{ "ok": true, "expires_at": 1767225600 }
+```
+
+with `Set-Cookie: tokdash_access=<signed value>; HttpOnly; SameSite=strict; Path=/;
+Max-Age=2592000`, plus `Secure` when the request came over HTTPS (per `X-Forwarded-Proto`
+from a trusted proxy or the browser's `Origin`). The cookie holds a signed expiry and nonce,
+not the token, and stops working when the token changes. Errors: `401
+access_token_invalid`, `429 access_token_rate_limited`, `400 bad_request` (no `token`
+string), `415 unsupported_media_type` (not JSON), `404 access_token_not_configured` (the
+server has no token; on a non-loopback bind the write gate answers `403` first).
+
+### `POST /api/access/logout`
+
+Clears the cookie (`Max-Age=0`) and revokes the one sent with the request until the server
+restarts. Body: `{}` with `Content-Type: application/json` (`415` otherwise). Always `200
+{"ok": true}`.
+
+### `GET /api/access/status`
+
+Behind the gate like everything else, so it only answers requests that already passed it.
+
+```json
+{ "required": true, "method": "cookie", "loopback_exempt": true }
+```
+
+`method` is `local`, `bearer` or `cookie`. With no token configured: `{"required": false,
+"method": "off"}`.
 
 ---
 

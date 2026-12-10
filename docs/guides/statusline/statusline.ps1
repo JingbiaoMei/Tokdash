@@ -56,9 +56,21 @@ function Format-TokenCount {
 
 # Fetch the period totals. -TimeoutSec 1 keeps the bar responsive if tokdash is
 # mid-restart -- the same purpose as the bash template's `curl -m 1`.
+#
+# A server started with an access token answers 401 from another machine (or from
+# anywhere with TOKDASH_ACCESS_TOKEN_LOOPBACK=require). Point TOKDASH_ACCESS_TOKEN_FILE at
+# the token file, or set TOKDASH_ACCESS_TOKEN; it is sent as a bearer header.
+$Headers = @{}
+$AccessToken = ""
+if ($env:TOKDASH_ACCESS_TOKEN_FILE -and (Test-Path -LiteralPath $env:TOKDASH_ACCESS_TOKEN_FILE)) {
+    $AccessToken = ([string](Get-Content -LiteralPath $env:TOKDASH_ACCESS_TOKEN_FILE -Raw -ErrorAction SilentlyContinue)).Trim()
+} elseif ($env:TOKDASH_ACCESS_TOKEN) {
+    $AccessToken = $env:TOKDASH_ACCESS_TOKEN.Trim()
+}
+if ($AccessToken) { $Headers["Authorization"] = "Bearer $AccessToken" }
 $TokdashSegment = ""
 try {
-    $usage = Invoke-RestMethod -Uri "$TokdashUrl/api/usage?period=$Period" -TimeoutSec 1 -ErrorAction Stop
+    $usage = Invoke-RestMethod -Uri "$TokdashUrl/api/usage?period=$Period" -Headers $Headers -TimeoutSec 1 -ErrorAction Stop
     $tokens = if ($null -ne $usage.total_tokens) { [double]$usage.total_tokens } else { 0 }
     $cost = if ($null -ne $usage.total_cost) { [double]$usage.total_cost } else { 0 }
     if ($tokens -ne 0) {

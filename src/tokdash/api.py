@@ -27,9 +27,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
+from starlette.requests import cookie_parser
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import __version__
+from . import access_auth
+from .access_page import render_login_page
 from .assets import (
     CJK_FONT_CSS_PLACEHOLDER,
     NO_CACHE_HEADERS,
@@ -286,6 +289,33 @@ class TailnetCORSMiddleware(CORSMiddleware):
             self.allow_same_tailnet
             and _same_tailnet_https_origin(origin, self._request_host.get())
         )
+
+
+class AccessGateMiddleware:
+    """Require the opt-in access token from every request that is not from this machine.
+
+    Installed inside the CORS middleware on purpose: a CORS preflight never carries
+    credentials, so it must be answered before this gate, and a 401 this gate returns
+    goes back out through CORS so a dashboard on another admitted origin can read the
+    ``access_token_required`` code instead of an opaque network error. The decision
+    itself lives in :func:`_access_check`, which the write guard also calls.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] not in ("http", "websocket"):
+            await self.app(scope, receive, send)
+            return
+        method, denial = await _access_check(scope, scope.get("path") or "/")
+        if denial is not None:
+            if scope["type"] == "websocket":
+                await send({"type": "websocket.close", "code": 1008})
+            else:
+                await denial(scope, receive, send)
+            return
+        await self.app({**scope, _ACCESS_SCOPE_KEY: method}, receive, send)
 
 
 def _local_today() -> date:
@@ -811,6 +841,8 @@ app = FastAPI(
 # 404s every /static/** asset. Traversal ("..") is still rejected via abspath.
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR), follow_symlink=True), name="static")
 app.add_middleware(NoCacheMiddleware)
+# Added before CORS so it runs inside it; see AccessGateMiddleware for why that order.
+app.add_middleware(AccessGateMiddleware)
 
 
 # GUARDRAIL (issue #108): /health carries ``instance_id``, the value the dashboard uses
@@ -1113,11 +1145,278 @@ def _request_is_loopback_write(request: Request) -> bool:
     return mutation_denied_reason(request.method, request.headers) is None
 
 
+# --- Opt-in access token for reads (TOKDASH_ACCESS_TOKEN / _FILE) ----------------
+# Unset, nothing below does anything and every read is served as before. Set, a
+# request must authenticate before it gets the page or any route unless it comes
+# from this machine: the peer address is loopback AND the Host names a loopback
+# address (or, for a LAN-IP bind, both are this machine's own address), and no
+# forwarding header is present. Each part matters. A same-host reverse proxy (Caddy,
+# nginx, cloudflared, Tailscale Serve, Funnel) also connects from 127.0.0.1, but the
+# header-preserving recipes keep the external Host, most add X-Forwarded-For (which
+# uvicorn also turns into the peer address), and a DNS-rebinding page carries its own
+# Host. What stays exempt is a local process, an `ssh -L` forward, and Windows'
+# localhost forwarding into WSL. A proxy that rewrites Host to loopback and sends no
+# forwarding header cannot be told apart from a local client, and neither can a plain
+# TCP forwarder on this machine (socat, netsh portproxy, a userspace-mode subnet
+# router), which relays a Host the client chose. That is what
+# TOKDASH_ACCESS_TOKEN_LOOPBACK=require is for: then nothing is exempt.
+#
+# The token authenticates READS. It is never consulted by the write gate, the write
+# token endpoint, or the update plane: those keep their own rules, and passing this
+# gate is required in addition to them, never instead of them.
+_ACCESS_SESSION_PATHS = frozenset({"/api/access/login", "/api/access/logout"})
+_ACCESS_SCOPE_KEY = "tokdash.access"
+_ACCESS_UNSET = object()
+_access_env_cache: "dict[tuple, Any]" = {}
+_access_misconfig_logged = False
+_ACCESS_BODY_LIMIT = 4096
+
+
+def _access_config() -> "Optional[access_auth.AccessConfig]":
+    """The gate's settings: what ``serve`` resolved, else the environment.
+
+    Raises ``access_auth.AccessTokenError`` when a token is configured but unusable;
+    callers fail closed on it.
+    """
+    configured = getattr(app.state, "access_config", _ACCESS_UNSET)
+    if configured is not _ACCESS_UNSET:
+        return configured
+    key = tuple(
+        os.environ.get(name)
+        for name in (access_auth.TOKEN_ENV, access_auth.TOKEN_FILE_ENV, access_auth.LOOPBACK_ENV)
+    )
+    if key not in _access_env_cache:
+        if len(_access_env_cache) > 16:
+            _access_env_cache.clear()
+        try:
+            _access_env_cache[key] = access_auth.server_config()
+        except access_auth.AccessTokenError as exc:
+            _access_env_cache[key] = exc
+    value = _access_env_cache[key]
+    if isinstance(value, access_auth.AccessTokenError):
+        raise value
+    return value
+
+
+def _strip_known_base_path(path: str) -> str:
+    for base_path in SUPPORTED_BASE_PATHS:
+        if path == base_path or path.startswith(base_path + "/"):
+            return path[len(base_path):] or "/"
+    return path
+
+
+def _client_address(scope: Scope) -> str:
+    client = scope.get("client")
+    return str(client[0]) if client else ""
+
+
+def _client_is_loopback(addr: str) -> bool:
+    if _is_loopback(addr):
+        return True
+    try:
+        mapped = ipaddress.ip_address(addr).ipv4_mapped  # ::ffff:127.0.0.1 on a dual-stack bind
+    except (ValueError, AttributeError):
+        return False
+    return bool(mapped and mapped.is_loopback)
+
+
+def _same_ip(a: str, b: str) -> bool:
+    def norm(value: str):
+        addr = ipaddress.ip_address(value.strip("[]"))
+        mapped = getattr(addr, "ipv4_mapped", None)
+        return mapped or addr
+
+    try:
+        return bool(a) and bool(b) and norm(a) == norm(b)
+    except ValueError:
+        return False
+
+
+# Any of these means something relayed the request, so the peer is not the client.
+_FORWARDING_HEADERS = (
+    "forwarded", "x-forwarded-for", "x-real-ip", "x-forwarded-host", "x-forwarded-proto", "x-forwarded-prefix",
+)
+
+
+def _request_from_this_machine(scope: Scope, headers) -> bool:
+    """A client on this machine talking to it directly. See the section comment.
+
+    Two shapes qualify. A loopback peer with a loopback Host (a local process, ``ssh -L``,
+    WSL's localhost forwarding). And a peer whose address IS the address the connection
+    arrived on, with that address as Host: `tokdash doctor`, `update` and `tui` probe a
+    LAN-IP bind at that IP, and such a connection has this machine on both ends (TCP
+    cannot complete a handshake from a spoofed source). A request carrying a forwarding
+    header came through a proxy and never qualifies.
+    """
+    if any(headers.get(name) for name in _FORWARDING_HEADERS):
+        return False
+    peer = _client_address(scope)
+    server = scope.get("server")
+    local_addr = str(server[0]) if server else ""
+    peer_is_loopback = _client_is_loopback(peer)
+    peer_is_self = not peer_is_loopback and _same_ip(peer, local_addr)
+    if not (peer_is_loopback or peer_is_self):
+        return False
+    host = (headers.get("host") or "").strip().lower()
+    try:
+        parts = urlsplit(f"//{host}")
+        hostname = parts.hostname
+        parts.port  # validates malformed and out-of-range ports
+    except ValueError:
+        return False
+    if (
+        not hostname
+        or parts.username is not None
+        or parts.password is not None
+        or parts.path
+        or parts.query
+        or parts.fragment
+    ):
+        return False
+    return _is_loopback(hostname) or (peer_is_self and _same_ip(hostname, local_addr))
+
+
+def _access_error(status: int, code: str, detail: str, *, headers: Optional[dict] = None) -> JSONResponse:
+    out = {"Cache-Control": "no-store"}
+    if status == 401:
+        challenge = 'Bearer realm="tokdash"'
+        if code == access_auth.ERROR_INVALID:
+            challenge += ', error="invalid_token"'
+        out["WWW-Authenticate"] = challenge
+    out.update(headers or {})
+    return JSONResponse({"error": code, "detail": detail}, status_code=status, headers=out)
+
+
+def _access_rate_limited(retry_after: float) -> JSONResponse:
+    return _access_error(
+        429,
+        access_auth.ERROR_RATE_LIMITED,
+        "Too many wrong access tokens from this address. Wait and try again.",
+        headers={"Retry-After": str(int(math.ceil(retry_after)))},
+    )
+
+
+def _access_misconfigured() -> JSONResponse:
+    global _access_misconfig_logged
+    if not _access_misconfig_logged:
+        _access_misconfig_logged = True
+        try:
+            _access_config()
+        except access_auth.AccessTokenError as exc:
+            logger.error("tokdash access token is misconfigured, refusing remote requests: %s", exc)
+    return _access_error(
+        503,
+        access_auth.ERROR_MISCONFIGURED,
+        "This server's access token is misconfigured, so it is refusing requests. See its log.",
+    )
+
+
+def _access_required() -> JSONResponse:
+    return _access_error(
+        401,
+        access_auth.ERROR_REQUIRED,
+        "This Tokdash server requires an access token. Send it as 'Authorization: Bearer <token>', "
+        "or sign in from the dashboard page.",
+    )
+
+
+def _login_page_response(scope: Scope) -> HTMLResponse:
+    html, csp = render_login_page(_request_base_path(Request(scope)), _setup_language())
+    return HTMLResponse(
+        html,
+        status_code=401,
+        headers={
+            **NO_CACHE_HEADERS,
+            "Cache-Control": "no-store",
+            "Content-Security-Policy": csp,
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+        },
+    )
+
+
+async def _access_check(scope: Scope, path: str):
+    """``(method, None)`` to let a request through, ``(None, response)`` to refuse it.
+
+    ``method`` says why it passed: ``"off"`` (no token configured), ``"public"`` (the
+    sign-in and sign-out routes), ``"local"`` (from this machine), ``"bearer"`` or
+    ``"cookie"``. A wrong bearer token counts against the client's address and is
+    answered only after a short pause; a cookie that fails its signature does not count,
+    because a browser whose token was rotated would otherwise lock itself out.
+    """
+    try:
+        cfg = _access_config()
+    except access_auth.AccessTokenError:
+        return None, _access_misconfigured()
+    if cfg is None:
+        return "off", None
+    if path in _ACCESS_SESSION_PATHS:
+        return "public", None
+    headers = Headers(scope=scope)
+    if cfg.loopback_exempt and _request_from_this_machine(scope, headers):
+        return "local", None
+    client = _client_address(scope) or "unknown"
+    presented = access_auth.bearer_token(headers)
+    if presented is not None:
+        retry_after = access_auth.LIMITER.retry_after(client)
+        if retry_after:
+            return None, _access_rate_limited(retry_after)
+        if access_auth.token_matches(presented, cfg.token):
+            return "bearer", None
+        access_auth.LIMITER.record(client)
+        await asyncio.sleep(access_auth.FAILURE_DELAY_SECONDS)
+        return None, _access_error(401, access_auth.ERROR_INVALID, "The access token was not accepted.")
+    cookie = cookie_parser(headers.get("cookie") or "").get(access_auth.COOKIE_NAME)
+    if cookie and access_auth.verify_cookie(cfg.token, cookie):
+        return "cookie", None
+    if path == "/" and scope.get("method") == "GET" and scope["type"] == "http":
+        return None, _login_page_response(scope)
+    return None, _access_required()
+
+
+def _request_is_https(request: Request) -> bool:
+    """Whether the browser reached us over HTTPS, so the session cookie can be Secure.
+
+    Tokdash never terminates TLS itself; HTTPS here always means a proxy in front.
+    uvicorn rewrites the scheme from X-Forwarded-Proto only for a proxy on 127.0.0.1,
+    and a browser's Origin names the scheme it used. A client that lies only makes its
+    own cookie stricter.
+    """
+    if request.url.scheme == "https":
+        return True
+    if (request.headers.get("origin") or "").strip().lower().startswith("https://"):
+        return True
+    proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    return proto == "https"
+
+
+def _access_gate_active() -> bool:
+    try:
+        return _access_config() is not None
+    except access_auth.AccessTokenError:
+        return True  # misconfigured: _access_check refuses, so let it
+
+
 @app.middleware("http")
 async def _write_guard(request: Request, call_next):
+    method = request.method.upper()
+    if method in _MUTATING_METHODS and _access_gate_active():
+        # With no access token configured none of this runs and the gate below is
+        # exactly what it was.
+        route = _strip_known_base_path(_request_route_path(request))
+        if method == "POST" and route in _ACCESS_SESSION_PATHS:
+            # Signing in or out changes no configuration, and a browser outside this
+            # machine has to be able to do it. The access gate owns both routes.
+            return await call_next(request)
+        # Outside this machine a write authenticates before the write gate weighs it,
+        # so an unauthenticated caller gets the same 401 here as on every read. Passing
+        # only means the gate below still decides; the token never grants a write.
+        _, denial = await _access_check(request.scope, route)
+        if denial is not None:
+            return denial
     # Structured read queries and disposable derived-cache builds have the same
     # authority as their GET equivalents; they cannot modify user configuration.
-    if request.method.upper() == 'POST' and _request_route_path(request) in {'/api/session-speeds', '/api/output-speed/ensure'}:
+    if method == 'POST' and _request_route_path(request) in {'/api/session-speeds', '/api/output-speed/ensure'}:
         return await call_next(request)
     if request.method.upper() in _MUTATING_METHODS and _dev_fixture_mode(request.app):
         return JSONResponse(
@@ -3170,6 +3469,106 @@ async def get_csrf_token(request: Request) -> Dict[str, str]:
     ):
         raise HTTPException(status_code=403, detail="unavailable")
     return {"token": _CSRF_TOKEN}
+
+
+# --- Access token sign-in (browsers) ------------------------------------------------
+# A browser cannot attach a bearer header to a page load, so it trades the token once
+# for a cookie. The cookie is HttpOnly (no script reads it), SameSite=Strict (no other
+# site's page sends it), host-only, and Secure whenever the page came over HTTPS. It
+# carries a signed expiry, never the token. Both routes demand a JSON body: an HTML form
+# on another site cannot send one without a CORS preflight, so it cannot sign a browser
+# out (or in) behind the user's back.
+
+
+def _json_content_type(request: Request) -> bool:
+    return (request.headers.get("content-type") or "").split(";")[0].strip().lower() == "application/json"
+
+
+async def _read_small_json(request: Request) -> Any:
+    body = b""
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > _ACCESS_BODY_LIMIT:
+            return None
+    try:
+        return json.loads(body.decode("utf-8")) if body else None
+    except (UnicodeDecodeError, ValueError):
+        return None
+
+
+@app.post("/api/access/login", tags=["System"])
+async def access_login(request: Request) -> JSONResponse:
+    try:
+        cfg = _access_config()
+    except access_auth.AccessTokenError:
+        return _access_misconfigured()
+    if cfg is None:
+        return _access_error(404, access_auth.ERROR_NOT_CONFIGURED, "This server has no access token to sign in with.")
+    if not _json_content_type(request):
+        return _access_error(415, "unsupported_media_type", 'Send the token as JSON: {"token": "..."}.')
+    client = _client_address(request.scope) or "unknown"
+    retry_after = access_auth.LIMITER.retry_after(client)
+    if retry_after:
+        return _access_rate_limited(retry_after)
+    payload = await _read_small_json(request)
+    presented = payload.get("token") if isinstance(payload, dict) else None
+    if not isinstance(presented, str) or not presented:
+        return _access_error(400, "bad_request", 'Send the token as JSON: {"token": "..."}.')
+    if not access_auth.token_matches(presented, cfg.token):
+        access_auth.LIMITER.record(client)
+        await asyncio.sleep(access_auth.FAILURE_DELAY_SECONDS)
+        return _access_error(401, access_auth.ERROR_INVALID, "The access token was not accepted.")
+    value, expires_at = access_auth.mint_cookie(cfg.token)
+    response = JSONResponse({"ok": True, "expires_at": expires_at}, headers={"Cache-Control": "no-store"})
+    response.set_cookie(
+        access_auth.COOKIE_NAME,
+        value,
+        max_age=access_auth.COOKIE_TTL_SECONDS,
+        path="/",
+        secure=_request_is_https(request),
+        httponly=True,
+        samesite="strict",
+    )
+    return response
+
+
+@app.post("/api/access/logout", tags=["System"])
+async def access_logout(request: Request) -> JSONResponse:
+    if not _json_content_type(request):
+        return _access_error(415, "unsupported_media_type", "Send an empty JSON body: {}.")
+    try:
+        cfg = _access_config()
+    except access_auth.AccessTokenError:
+        cfg = None
+    cookie = request.cookies.get(access_auth.COOKIE_NAME)
+    if cfg is not None and cookie:
+        access_auth.revoke_cookie(cfg.token, cookie)
+    response = JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
+    response.delete_cookie(
+        access_auth.COOKIE_NAME,
+        path="/",
+        secure=_request_is_https(request),
+        httponly=True,
+        samesite="strict",
+    )
+    return response
+
+
+@app.get("/api/access/status", tags=["System"])
+async def access_status(request: Request) -> Dict[str, Any]:
+    """How this request got past the access gate. Behind the gate like every route,
+    so an unauthenticated caller learns only what the 401 already told it."""
+    try:
+        cfg = _access_config()
+    except access_auth.AccessTokenError:
+        return {"required": True, "method": None}
+    if cfg is None:
+        return {"required": False, "method": "off"}
+    return {
+        "required": True,
+        "method": request.scope.get(_ACCESS_SCOPE_KEY),
+        "loopback_exempt": cfg.loopback_exempt,
+    }
 
 
 # --- Dashboard self-update API (feasibility §5/§6) ---------------------------------

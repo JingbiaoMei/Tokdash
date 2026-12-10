@@ -75,7 +75,9 @@ GitHub requests and the same signature check when you run them.
 It does not read browser data, credential stores, or session files. It does not scan your
 network or enumerate ports. It does not run background services beyond its own tray
 process, and it does not install or download any software other than a signed update of
-itself that you chose to install. It never installs or updates the Tokdash server.
+itself that you chose to install. It never installs the Tokdash server. Settings ->
+Server update, when you click it, only asks the server you selected to run its own
+updater; the server does the update.
 
 ## Permissions
 

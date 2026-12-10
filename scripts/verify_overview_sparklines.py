@@ -50,7 +50,7 @@ signal.signal(signal.SIGTERM, interrupted)
 
 def start(repo, port, label):
     env=dict(os.environ,PYTHONPATH=str(repo/'src'),TOKDASH_DATA_DIR=str(OUT/(label+'-data')))
-    proc=subprocess.Popen([args.server_python,'main.py','--no-open','--dev-fixture','dense','--dev-seed','17','--port',str(port)],cwd=repo,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+    proc=subprocess.Popen([args.server_python,'-m','tokdash','serve','--no-open','--dev-fixture','dense','--dev-seed','17','--port',str(port)],cwd=repo,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
     servers.append(proc)
     startup_done = threading.Event()
     ready = False

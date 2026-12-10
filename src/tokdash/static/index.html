@@ -23,6 +23,10 @@
     // Present only when scripts/vendor_cjk_fonts.sh has vendored a CJK face;
     // the server leaves the placeholder empty otherwise. See assets.local_cjk_font_css.
     const cjkFontCss = "__TOKDASH_CJK_FONTS__";
+    // The language `tokdash setup` ran in (config.json "language"), filled in by the
+    // server. It stays the placeholder when the page is served any other way, and
+    // setupLang() ignores anything that is not a dashboard language.
+    window.TOKDASH_SETUP_LANG = "__TOKDASH_SETUP_LANG__";
     if (cjkFontCss.startsWith("/")) {
       document.write(`<link rel="stylesheet" href="${window.tokdashPath(cjkFontCss)}" />`);
     }
@@ -12322,15 +12326,24 @@
       return 'en';
     }
 
+    // A browser that has not picked a language starts in the one `tokdash setup` ran in,
+    // ahead of its own. Picking any entry, System included, stores it and takes over.
+    function setupLang() {
+      const configured = window.TOKDASH_SETUP_LANG;
+      return typeof configured === 'string' && Object.prototype.hasOwnProperty.call(I18N, configured)
+        ? configured
+        : null;
+    }
     let currentLang = (function() {
       const stored = localStorage.getItem('tokdash-lang');
       if (stored === 'system') return detectBrowserLang();
       if (stored && I18N[stored]) return stored;
-      return detectBrowserLang();
+      return setupLang() || detectBrowserLang();
     })();
     let selectedLang = (function() {
       const stored = localStorage.getItem('tokdash-lang');
-      return stored === 'system' || (stored && I18N[stored]) ? stored : 'system';
+      if (stored === 'system' || (stored && I18N[stored])) return stored;
+      return setupLang() || 'system';
     })();
 
     function isOverviewActive() {

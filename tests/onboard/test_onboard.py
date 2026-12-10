@@ -12,7 +12,9 @@ import subprocess
 import pytest
 
 from tokdash import cli
-from tokdash.onboard import detect, engine, launchd, manifest, paths, plan, runtime, systemd, tailscale, updatecheck
+from tokdash.onboard import (
+    detect, engine, launchd, manifest, paths, plan, runtime, setup_i18n, systemd, tailscale, updatecheck,
+)
 from tokdash.onboard.engine import run_lifecycle
 
 
@@ -32,6 +34,9 @@ def _isolate(monkeypatch, tmp_path):
     monkeypatch.setattr(detect, "systemd_user_available", lambda: True)
     monkeypatch.setattr(detect, "launchd_available", lambda: False)
     monkeypatch.setattr(detect, "winsched_available", lambda: False)
+    # Answers setup's opening language question, so the interactive tests below keep
+    # their replies in order. The language tests unset it to reach the question.
+    monkeypatch.setenv(setup_i18n.ENV_VAR, "en")
     updatecheck._cache.update({"ts": 0.0, "data": None})  # no cross-test cache leak
     yield
     updatecheck._cache.update({"ts": 0.0, "data": None})
@@ -546,6 +551,154 @@ def test_has_display_false_under_pytest(monkeypatch):
     monkeypatch.setenv("PYTEST_CURRENT_TEST", "tests/x.py::test_y (call)")
     assert engine._has_display() is False
     assert cli._has_display() is False
+
+
+# --- setup language ---------------------------------------------------------------
+
+
+def _scripted_input(monkeypatch, *replies):
+    """Feed ``input()`` the given replies in order and record each prompt it shows."""
+    prompts = []
+    queue = iter(replies)
+
+    def fake_input(prompt=""):
+        prompts.append(prompt)
+        reply = next(queue)
+        if isinstance(reply, BaseException):
+            raise reply
+        return reply
+
+    monkeypatch.setattr("builtins.input", fake_input)
+    return prompts
+
+
+def _ask_language(monkeypatch):
+    """Reach the language question: no env answer, and a terminal locale that is not Chinese."""
+    monkeypatch.delenv(setup_i18n.ENV_VAR, raising=False)
+    for name in ("LC_ALL", "LC_MESSAGES"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("LANG", "C.UTF-8")
+
+
+def _quiet_extras(monkeypatch):
+    monkeypatch.setattr(engine, "_offer_tailscale", lambda result: None)
+    monkeypatch.setattr(engine, "_quota_setup_wizard", lambda: None)
+    monkeypatch.setattr(engine, "_maybe_open_dashboard", lambda result, opts, detection: False)
+
+
+def test_setup_asks_language_first_and_runs_in_chinese(monkeypatch, fake_systemd, capsys):
+    _ask_language(monkeypatch)
+    _quiet_extras(monkeypatch)
+    # Language: 2 (简体中文); apply: Enter; update notices: n.
+    prompts = _scripted_input(monkeypatch, "2", "", "n")
+
+    assert run(["setup", "--service", "systemd"]) == 0
+
+    assert prompts == ["Choose / 选择 [1]: ", "应用此设置？ [Y/n] ", "  开启更新提醒？ [Y/n] "]
+    out = capsys.readouterr().out
+    assert out.index("Language / 语言") < out.index("Tokdash 设置计划")
+    assert "启用并启动 systemd 用户服务" in out
+    assert "Tokdash 正在作为用户服务运行。" in out
+    assert "更新提醒已关闭。随时可以在仪表盘中开启。" in out
+    assert setup_i18n.saved_language() == "zh"
+    assert json.loads(paths.config_path().read_text(encoding="utf-8"))["language"] == "zh"
+    # The next command in the process is back in English.
+    assert setup_i18n.current_language() == "en"
+
+
+def test_setup_language_question_defaults_to_the_saved_choice(monkeypatch, fake_systemd, capsys):
+    setup_i18n.save_language("zh")
+    _ask_language(monkeypatch)
+    _quiet_extras(monkeypatch)
+    prompts = _scripted_input(monkeypatch, "", "", "n")
+
+    assert run(["setup", "--service", "systemd"]) == 0
+
+    assert prompts[0] == "Choose / 选择 [2]: "
+    assert "Tokdash 设置计划" in capsys.readouterr().out
+
+
+def test_setup_language_question_preselects_a_chinese_terminal(monkeypatch, fake_systemd):
+    _ask_language(monkeypatch)
+    monkeypatch.setenv("LANG", "zh_CN.UTF-8")
+    _quiet_extras(monkeypatch)
+    prompts = _scripted_input(monkeypatch, "", "", "n")
+
+    assert run(["setup", "--service", "systemd"]) == 0
+
+    assert prompts[0] == "Choose / 选择 [2]: "
+    assert setup_i18n.saved_language() == "zh"
+
+
+def test_setup_declined_after_choosing_a_language_saves_nothing(monkeypatch, fake_systemd, capsys):
+    _ask_language(monkeypatch)
+    _scripted_input(monkeypatch, "2", "n")
+
+    assert run(["setup", "--service", "systemd"]) == engine.EXIT_FAIL
+
+    assert "已取消；没有做任何更改。" in capsys.readouterr().out
+    assert not paths.config_path().exists()
+    assert manifest.read_manifest() is None
+
+
+def test_setup_ctrl_c_at_the_language_question_changes_nothing(monkeypatch, fake_systemd, capsys):
+    _ask_language(monkeypatch)
+    _scripted_input(monkeypatch, KeyboardInterrupt())
+
+    assert run(["setup", "--service", "systemd"]) == engine.EXIT_FAIL
+
+    assert "Aborted; nothing was changed." in capsys.readouterr().out
+    assert not paths.config_path().exists()
+    assert manifest.read_manifest() is None
+
+
+def test_setup_language_env_skips_the_question(monkeypatch, fake_systemd, capsys):
+    monkeypatch.setenv(setup_i18n.ENV_VAR, "zh-CN")
+    _scripted_input(monkeypatch)  # any input() call would raise StopIteration
+
+    assert run(["setup", "--auto", "--service", "systemd"]) == 0
+
+    assert "Tokdash 正在作为用户服务运行。" in capsys.readouterr().out
+    assert setup_i18n.saved_language() == "zh"
+
+
+def test_setup_json_stays_english_but_saves_the_env_language(monkeypatch, fake_systemd, capsys):
+    monkeypatch.setenv(setup_i18n.ENV_VAR, "zh")
+
+    rc, payload = run_json(["setup", "--auto", "--service", "systemd", "--json"], capsys)
+
+    assert rc == 0
+    assert any(n.startswith(plan.REMOTE_ACCESS_PREFIX) for n in payload["notes"])
+    assert setup_i18n.saved_language() == "zh"
+
+
+def test_setup_without_a_terminal_answer_neither_asks_nor_saves(monkeypatch, capsys):
+    _ask_language(monkeypatch)
+    _scripted_input(monkeypatch)
+
+    assert run(["setup", "--yes", "--no-service"]) == 0
+
+    assert "Tokdash setup recorded." in capsys.readouterr().out
+    assert setup_i18n.saved_language() is None
+
+
+def test_setup_dry_run_does_not_save_the_language(monkeypatch, capsys):
+    monkeypatch.setenv(setup_i18n.ENV_VAR, "zh")
+
+    assert run(["setup", "--auto", "--no-service", "--dry-run"]) == 0
+
+    assert "Tokdash 设置计划" in capsys.readouterr().out
+    assert not paths.config_path().exists()
+
+
+def test_setup_failure_keeps_the_previous_language(monkeypatch, fake_systemd):
+    setup_i18n.save_language("en")
+    monkeypatch.setenv(setup_i18n.ENV_VAR, "zh")
+    monkeypatch.setattr(engine, "_apply_setup", lambda p, opts: {"ok": False, "action": "setup", "error": "boom"})
+
+    assert run(["setup", "--auto", "--service", "systemd"]) == engine.EXIT_FAIL
+
+    assert setup_i18n.saved_language() == "en"
 
 
 # --- update-check setup step -----------------------------------------------------
@@ -1912,9 +2065,10 @@ def test_uninstall_purge_reports_failure_when_target_survives(fake_systemd, caps
     # _purge_data must not claim success when a target can't be removed: a still-present file
     # after the unlink attempt -> error -> ok:false + manifest preserved (mirrors runtime step).
     # (Regression: uninstall-purge-false-success-on-unlink-error.)
-    run(["setup", "--auto", "--no-service"])  # writes manifest
+    run(["setup", "--auto", "--no-service"])  # writes manifest (and config.json: the setup language)
     cfg = paths.config_path()
     cfg.parent.mkdir(parents=True, exist_ok=True)
+    cfg.unlink(missing_ok=True)
     cfg.mkdir()  # a directory where _purge_data expects a file -> unlink skipped, still present
     rc, payload = run_json(["uninstall", "--auto", "--purge", "--json"], capsys)
     assert rc == 1 and payload["ok"] is False

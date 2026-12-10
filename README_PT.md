@@ -92,6 +92,8 @@ as atualizações estão em [Instalação e execução](#instalação-e-execuç�
 prefere dar uma olhada antes? A [demo ao vivo](https://tokdash.github.io/demo/)
 roda na interface real.
 
+Se depois o terminal disser `tokdash: command not found`, a pasta de comandos do pipx ainda não está no seu `PATH`: execute `pipx ensurepath`, abra um novo terminal e execute `tokdash setup` de novo.
+
 ## Um pacote, quatro visões
 
 Um único pacote local, um único índice de dados local — e quatro formas de lê-lo.
@@ -335,6 +337,12 @@ Instalação isolada recomendada:
 
 ```bash
 pipx install tokdash
+```
+
+O pipx coloca o comando `tokdash` em `~/.local/bin`. Se o pipx avisar que essa pasta não está no seu `PATH`, ou o terminal disser `tokdash: command not found`, adicione-a uma vez e abra um novo terminal:
+
+```bash
+pipx ensurepath
 ```
 
 Se você não usa pipx:

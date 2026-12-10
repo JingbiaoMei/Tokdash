@@ -25,6 +25,7 @@ Tokdash is **localhost-only by default**.
 - `TOKDASH_TAILNET_WRITES` (default: on) — set to `0` to make Tailscale Serve read-only. When on, a Serve request from a signed-in tailnet user's device to this machine's own `https://<machine>.<tailnet>.ts.net` page passes the write gate like a loopback page; Funnel and tagged-device requests never do (see [`SECURITY.md`](../SECURITY.md#write-protection-model))
 - `TOKDASH_NO_RETENTION_NOTICE` (set to `1` to silence the history-retention reminder printed on `tokdash serve`)
 - `TOKDASH_SETUP_NO_OPEN` (set to `1` to skip the optional browser open at the end of `tokdash setup`)
+- `TOKDASH_SETUP_LANG` (unset) — answers `tokdash setup`'s language question in advance: `en` or `zh` (`zh-CN` and similar also work). Setup then prints in that language without asking, even with `--auto`, and saves it as the dashboard's starting language once it applies; `--json` output stays English
 
 For remote access through Tailscale Serve, SSH forwarding, or an explicit
 network bind, see [`docs/guides/REMOTE_ACCESS.md`](../guides/REMOTE_ACCESS.md).

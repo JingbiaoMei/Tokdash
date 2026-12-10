@@ -91,6 +91,8 @@ tokdash setup
 [설치 및 실행](#설치-및-실행)에 있습니다. 먼저 둘러보고 싶다면
 [라이브 데모](https://tokdash.github.io/demo/)가 실제 UI로 동작합니다.
 
+이후 셸에 `tokdash: command not found`가 표시되면 pipx의 명령 폴더가 아직 `PATH`에 없는 것입니다. `pipx ensurepath`를 실행하고 새 터미널을 연 뒤 `tokdash setup`을 다시 실행하세요.
+
 ## 하나의 패키지, 네 가지 뷰
 
 하나의 로컬 패키지, 하나의 로컬 데이터 인덱스 — 그리고 이를 읽는 네 가지 방법. 모든
@@ -324,6 +326,12 @@ Tailscale Serve URL을 포함해 명시적 엔드포인트를 추가, 테스트,
 
 ```bash
 pipx install tokdash
+```
+
+pipx는 `tokdash` 명령을 `~/.local/bin`에 둡니다. pipx가 이 폴더가 `PATH`에 없다고 경고하거나 셸에 `tokdash: command not found`가 표시되면, 다음을 한 번 실행하고 새 터미널을 여세요:
+
+```bash
+pipx ensurepath
 ```
 
 pipx를 사용하지 않는다면:

@@ -287,14 +287,9 @@ def compute_insights(
     selected = parse_facets(facets)
     window = resolve_period(period, date_from, date_to)
 
-    if date_from and date_to:
-        since, until = parse_date_range(date_from, date_to)
-    else:
-        since = datetime.strptime(window["from"], "%Y-%m-%d").astimezone() if window.get("from") else None
-        until = None
-        if window.get("to"):
-            end = datetime.strptime(window["to"], "%Y-%m-%d").astimezone()
-            until = end.replace(hour=23, minute=59, second=59, microsecond=999000)
+    since, until = None, None
+    if "from" in window and "to" in window:
+        since, until = parse_date_range(window["from"], window["to"])
 
     rows: list[dict[str, Any]] = []
     store: Optional[UsageEntryStore] = None

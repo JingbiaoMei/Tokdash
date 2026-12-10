@@ -153,7 +153,9 @@ _SESSION_FILE_PARSER_VERSIONS = {
     #    keeping the first write, for role-bearing rows too; stored v2 turns
     #    kept the partial, and its cache split.
     # 4: turns carry _prompt_ms, so each stream's first turn is timed from its prompt.
-    "_parse_claude_session_file": 4,
+    # 5: a cwd under <repo>/.claude/worktrees/<name> (worktree-isolated subagents,
+    #    claude --worktree) is attributed to <repo>, not to the worktree's name.
+    "_parse_claude_session_file": 5,
     # 2: turns carry _stream_id so concurrent agents are timed separately.
     # 3: usage.record turns carry _speed, the paired step.end decode window, so
     #    stored turns can answer Output tok/s without re-reading the log.
@@ -669,6 +671,26 @@ def _project_from_repo_or_path(repo_url: Optional[str], path: Optional[str]) -> 
         if name:
             return name
     return "unknown"
+
+
+def _claude_worktree_repo_path(path: str) -> str:
+    """The repo a Claude Code worktree checkout belongs to, else ``path`` itself.
+
+    Claude Code checks worktrees out at ``<repo>/.claude/worktrees/<name>``: for
+    ``claude --worktree``, for EnterWorktree, and for every subagent spawned with
+    ``isolation: "worktree"``. Named by their own folder, each such session became
+    a project of its own (``agent-a02d9e84596d52d4f``) rather than part of the repo.
+    """
+    parts = str(path).replace("\\", "/").split("/")
+    # The last match wins: a repo that itself lives under a .claude/worktrees
+    # folder still names the innermost checkout's repo.
+    for index in range(len(parts) - 3, 0, -1):
+        if parts[index] == ".claude" and parts[index + 1] == "worktrees" and parts[index + 2]:
+            repo = "/".join(parts[:index])
+            if Path(repo).name:
+                return repo
+            break
+    return path
 
 
 # Active time is the wall-clock span minus idle. On every supported tool a token
@@ -2377,7 +2399,9 @@ def _parse_claude_session_file(path_str: str, _mtime_ns: int, _size: int, _prici
             obj_type = obj.get("type")
             session_id = str(obj.get("sessionId") or session_id)
             if project == "unknown" and obj.get("cwd"):
-                project = _project_from_repo_or_path(None, str(obj.get("cwd")))
+                project = _project_from_repo_or_path(
+                    None, _claude_worktree_repo_path(str(obj.get("cwd")))
+                )
 
             if obj_type == "custom-title":
                 custom_title = _clean_display_name(obj.get("customTitle")) or custom_title

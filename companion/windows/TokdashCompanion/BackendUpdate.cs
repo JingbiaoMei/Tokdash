@@ -171,6 +171,10 @@ public sealed class BackendUpdateClient : IDisposable
     /// </summary>
     public async Task<int> EnrollAsync(string code, CancellationToken ct)
     {
+        // The code and the session it buys never travel over plain http: the server only
+        // pairs its https TOKDASH_UPDATE_ORIGIN, and a Secure cookie must not be taken
+        // from an http answer. Refused before anything is sent.
+        if (!ServerUpdateRules.IsHttpsUrl(BaseUrl)) throw new TokdashException(TokdashError.Tls);
         var body = JsonSerializer.Serialize(new Dictionary<string, string> { ["code"] = code });
         using var resp = await SendAsync(HttpMethod.Post, "/api/update/enroll", body, TimeSpan.FromSeconds(20), ct);
         int status = (int)resp.StatusCode;
@@ -271,6 +275,8 @@ public sealed record ServerUpdateState(UpdateStateKind Kind)
     public ConnectionProblem? Problem { get; init; }
     /// <summary>Why the last pairing attempt failed (wrong/expired code, locked).</summary>
     public string? PairMessage { get; init; }
+    /// <summary>Remote plane on a plain-http address: pairing is impossible from here.</summary>
+    public bool PairingNeedsHttps { get; init; }
 
     /// <summary>The service is down for the update: an outage read, or a stop/start phase.</summary>
     public bool IsRestarting => Kind == UpdateStateKind.Running
@@ -289,6 +295,9 @@ public static class ServerUpdateRules
 {
     public const string DefaultManualCommand = "tokdash update";
     private static readonly string[] StepPhases = ["stopping", "backing_up", "installing", "starting"];
+
+    public static bool IsHttpsUrl(string? url) =>
+        Uri.TryCreate(url?.Trim(), UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
 
     public static bool IsLoopbackUrl(string? url)
     {
@@ -328,6 +337,7 @@ public static class ServerUpdateRules
         return new(needsPairing ? UpdateStateKind.NeedsPairing : UpdateStateKind.Available)
         {
             Current = cap.Current, Target = cap.Target, Plane = plane, ManualCommand = manual,
+            PairingNeedsHttps = needsPairing && !IsHttpsUrl(baseUrl),
             LastFailure = job is { Phase: "failed" } && job.ToVersion == cap.Target ? job : null,
         };
     }
@@ -456,6 +466,7 @@ public static class ServerUpdateRules
             UpdateStateKind.ChecksOff => View(L10n.T("srvupd_checks_off", label, s.Current ?? "?"), manual: true,
                 manualHint: L10n.T("srvupd_checks_off_hint", label)),
             UpdateStateKind.UpToDate => View(L10n.T("srvupd_up_to_date", label, s.Current ?? "?")),
+            UpdateStateKind.NeedsPairing when s.PairingNeedsHttps => View(available(), L10n.T("srvupd_pair_https", label), manual: true),
             UpdateStateKind.NeedsPairing => View(available(), L10n.T("srvupd_pair_hint", label), s.PairMessage, pairing: true),
             UpdateStateKind.Available => View(available(),
                 note: s.LastFailure is { } f ? L10n.T("srvupd_last_failed", f.FailedPhase ?? "failed", f.Message ?? "") : null,
@@ -647,7 +658,7 @@ public sealed class BackendUpdater : BindableBase, IDisposable
     public async Task PairAsync(string code)
     {
         code = (code ?? "").Trim();
-        if (_client is null || code.Length == 0 || State.Kind != UpdateStateKind.NeedsPairing) return;
+        if (_client is null || code.Length == 0 || State.Kind != UpdateStateKind.NeedsPairing || State.PairingNeedsHttps) return;
         var prior = State;
         var ct = NewWork();
         try

@@ -83,6 +83,18 @@
         }
       },
       {
+        "name": "remote-over-http",
+        "base_url": "http://wsl.tail76535.ts.net:55423",
+        "capability": "update-capability-remote.json",
+        "expected": {
+          "state": "needs_pairing",
+          "plane": "remote",
+          "action": null,
+          "detail_contains": "https address",
+          "manual_command": "tokdash update"
+        }
+      },
+      {
         "name": "ineligible",
         "base_url": "http://127.0.0.1:55423",
         "capability": "update-capability-ineligible.json",

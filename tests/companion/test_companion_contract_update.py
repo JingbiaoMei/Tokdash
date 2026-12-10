@@ -466,9 +466,14 @@ def running(job: dict, label: str, *, attached: bool, outage: bool = False) -> d
                 steps=steps_of(job["phase"]), attached=attached, restarting=restarting)
 
 
-def offer(cap: dict, label: str, plane: str, *, paired: bool) -> dict:
+def offer(cap: dict, label: str, plane: str, *, paired: bool, base_url: str) -> dict:
     headline = f"{label} runs v{cap['current']}. v{cap['target']} is available."
     if plane == "remote" and not (paired and cap.get("enrolled")):
+        if urlsplit(base_url).scheme != "https":
+            # The server pairs only its https origin; a code never goes over plain http.
+            return view("needs_pairing", headline=headline, plane=plane, manual=cap["manual_command"],
+                        detail=f"Pairing needs {label}'s https address (its TOKDASH_UPDATE_ORIGIN): "
+                               "a pairing code is never sent over plain http.")
         return view("needs_pairing", headline=headline, plane=plane,
                     detail=f"Run `tokdash update-enroll` on {label} and enter the code it prints.")
     job = cap.get("latest_job")
@@ -508,7 +513,7 @@ def inspect(case: dict, label: str) -> dict:
                         headline=f"{label} runs v{cap['current']}. Update checks are off on this server.",
                         manual=cap["manual_command"])
         return view("up_to_date", headline=f"{label} is up to date (v{cap['current']}).")
-    return offer(cap, label, plane, paired=bool(case.get("paired")))
+    return offer(cap, label, plane, paired=bool(case.get("paired")), base_url=case["base_url"])
 
 
 def start(case: dict, label: str) -> dict:

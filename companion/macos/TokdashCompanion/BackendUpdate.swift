@@ -163,6 +163,10 @@ actor BackendUpdateClient {
     /// Redeem a pairing code from `tokdash update-enroll`. Returns the HTTP status; on 200
     /// the session cookie value and CSRF token are kept in memory for this server.
     func enroll(code: String) async throws -> Int {
+        // The code and the session it buys never travel over plain http: the server only
+        // pairs its https TOKDASH_UPDATE_ORIGIN, and Foundation (rightly) drops a Secure
+        // cookie from an http answer. Refused before anything is sent.
+        guard ServerUpdateRules.isHTTPSURL(baseURL.absoluteString) else { throw TokdashError.tls }
         let body = try JSONSerialization.data(withJSONObject: ["code": code])
         let (data, http) = try await send("POST", "/api/update/enroll", body: body, timeout: 20)
         guard http.statusCode == 200 else { return http.statusCode }
@@ -251,6 +255,8 @@ struct ServerUpdateState: Equatable, Sendable {
     var problem: ConnectionProblem? = nil
     /// Why the last pairing attempt failed (wrong/expired code, locked).
     var pairMessage: String? = nil
+    /// Remote plane on a plain-http address: pairing is impossible from here.
+    var pairingNeedsHTTPS = false
 
     /// The service is down for the update: an outage read, or a stop/start phase.
     var isRestarting: Bool {
@@ -287,6 +293,10 @@ enum ServerUpdateRules {
     static let defaultManualCommand = "tokdash update"
     static let stepPhases = ["stopping", "backing_up", "installing", "starting"]
 
+    static func isHTTPSURL(_ url: String?) -> Bool {
+        URL(string: (url ?? "").trimmingCharacters(in: .whitespaces))?.scheme?.lowercased() == "https"
+    }
+
     static func isLoopbackURL(_ url: String?) -> Bool {
         guard let host = URL(string: (url ?? "").trimmingCharacters(in: .whitespaces))?.host?.lowercased() else { return false }
         let bare = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
@@ -321,8 +331,10 @@ enum ServerUpdateRules {
         let needsPairing = plane == .remote && !(paired && cap.enrolled == true)
         var lastFailure: UpdateJob?
         if let job = cap.latestJob, job.phase == "failed", job.toVersion == target { lastFailure = job }
-        return ServerUpdateState(kind: needsPairing ? .needsPairing : .available, current: cap.current, target: target,
-                                 plane: plane, manualCommand: manual, lastFailure: lastFailure)
+        var state = ServerUpdateState(kind: needsPairing ? .needsPairing : .available, current: cap.current, target: target,
+                                      plane: plane, manualCommand: manual, lastFailure: lastFailure)
+        state.pairingNeedsHTTPS = needsPairing && !isHTTPSURL(baseURL)
+        return state
     }
 
     /// The capability read failed: too old, refused, unauthorized, or unreachable.
@@ -449,6 +461,8 @@ enum ServerUpdateRules {
                         manualHint: L10n.t("srvupd_checks_off_hint", label))
         case .upToDate:
             return view(L10n.t("srvupd_up_to_date", label, s.current ?? "?"))
+        case .needsPairing where s.pairingNeedsHTTPS:
+            return view(available, detail: L10n.t("srvupd_pair_https", label), manual: true)
         case .needsPairing:
             return view(available, detail: L10n.t("srvupd_pair_hint", label), note: s.pairMessage, pairing: true)
         case .available:
@@ -616,7 +630,7 @@ final class BackendUpdater: ObservableObject {
     /// Redeem a pairing code from `tokdash update-enroll` (remote plane only).
     func pair(code raw: String) async {
         let code = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let client, !code.isEmpty, state.kind == .needsPairing else { return }
+        guard let client, !code.isEmpty, state.kind == .needsPairing, !state.pairingNeedsHTTPS else { return }
         let prior = state
         do {
             let status = try await client.enroll(code: code)

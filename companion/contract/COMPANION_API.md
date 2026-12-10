@@ -905,7 +905,10 @@ one authenticated-write exception") and adds none:
   `tokdash_update_session` cookie value and the returned `csrf` are kept **in memory
   only** (never on disk, never in settings), bound to that scheme + host, and sent
   only over https. Start carries `Cookie` + `X-Tokdash-Csrf`; status reads carry the
-  cookie. A wrong or expired code is consumed server-side, so the field is cleared;
+  cookie. Pairing happens only over https: on a plain-http address the section says
+  "Pairing needs {server}'s https address (its TOKDASH_UPDATE_ORIGIN): a pairing code
+  is never sent over plain http." with the copyable `tokdash update`, and sends no
+  code. A wrong or expired code is consumed server-side, so the field is cleared;
   429 means wait a few minutes. A 403 on start here means the session is gone: drop
   it and show the pairing field again.
 - Never an `Origin` header (unchanged rule), never `want_csrf`.

@@ -233,12 +233,19 @@ final class ServerUpdateTests: XCTestCase {
         XCTAssertTrue(seen.dropFirst().allSatisfy { $0.headers["Cookie"] == "tokdash_update_session=\(ScriptedServer.session)" },
                       "the session rides along to the origin that issued it")
 
-        // Over plain http the cookie is never sent, even to the same host.
+        // Over plain http nothing is paired: the code is never sent and no session exists.
+        // (Foundation would also drop the Secure cookie from an http answer.)
         let plain = BackendUpdateClient(baseURL: URL(string: "http://wsl.tail76535.ts.net/tokdash")!, session: ScriptedServer.urlSession())
-        _ = try await plain.enroll(code: "ABCD-EFGH")
         ScriptedServer.clearRequests()
-        _ = try await plain.capability()
-        XCTAssertNil(ScriptedServer.seen.last?.headers["Cookie"])
+        do {
+            _ = try await plain.enroll(code: "ABCD-EFGH")
+            XCTFail("pairing over plain http must be refused")
+        } catch {
+            XCTAssertEqual(error as? TokdashError, .tls)
+        }
+        XCTAssertTrue(ScriptedServer.seen.isEmpty, "the pairing code never leaves over http")
+        let plainHasSession = await plain.hasSession
+        XCTAssertFalse(plainHasSession)
     }
 
     func testRoutePrefersTheSameDaemonsLoopbackAddress() {

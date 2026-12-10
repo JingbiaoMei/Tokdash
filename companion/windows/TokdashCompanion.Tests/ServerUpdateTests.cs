@@ -317,12 +317,14 @@ public class ServerUpdateTests
         Assert.IsTrue(after.All(r => r.Headers.GetValueOrDefault("Cookie") == $"tokdash_update_session={ScriptedServer.Session}"),
             "the session rides along to the origin that issued it");
 
-        // Over plain http the cookie is never sent, even to the same host.
+        // Over plain http nothing is paired: the code is never sent and no session exists.
         var plain = new ScriptedServer();
         using var client = new BackendUpdateClient("http://wsl.tail76535.ts.net/tokdash", plain);
-        Assert.AreEqual(200, await client.EnrollAsync("ABCD-EFGH", CancellationToken.None));
-        await client.CapabilityAsync(CancellationToken.None);
-        Assert.IsFalse(plain.Requests.Last().Headers.ContainsKey("Cookie"));
+        var refused = await Assert.ThrowsExceptionAsync<TokdashException>(
+            () => client.EnrollAsync("ABCD-EFGH", CancellationToken.None));
+        Assert.AreEqual(TokdashError.Tls, refused.Error);
+        Assert.AreEqual(0, plain.Requests.Count, "the pairing code never leaves over http");
+        Assert.IsFalse(client.HasSession);
     }
 
     [TestMethod]

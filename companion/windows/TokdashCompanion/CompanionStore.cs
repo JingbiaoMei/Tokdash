@@ -390,7 +390,109 @@ public sealed class CompanionStore : BindableBase
             if (!SetProperty(ref _connectionState, value)) return;
             OnPropertyChanged(nameof(ConnectionLabel));
             OnPropertyChanged(nameof(DotColor));
+            OnPropertyChanged(nameof(ShowsBanner));
         }
+    }
+
+    private ConnectionProblem? _problem;
+    /// <summary>
+    /// The classified failure behind an Offline/Busy/Restarting state (contract §Connection
+    /// problems): its header label, banner and hint. Null while connecting or connected.
+    /// </summary>
+    public ConnectionProblem? Problem
+    {
+        get => _problem;
+        private set
+        {
+            if (!SetProperty(ref _problem, value)) return;
+            OnPropertyChanged(nameof(ConnectionLabel));
+            OnPropertyChanged(nameof(DotColor));
+            OnPropertyChanged(nameof(BannerTitle));
+            OnPropertyChanged(nameof(BannerBody));
+        }
+    }
+
+    // Server update (contract §Server update): servers whose update the companion is
+    // driving, so their planned outage reads as "restarting", never "offline"; and each
+    // server's last /health version, so a 503 right after a version change reads as the
+    // new version rebuilding its data rather than a broken server.
+    private readonly object _updateLock = new();
+    private readonly Dictionary<string, string?> _updatingServers = [];
+    private readonly Dictionary<string, string> _lastHealthVersion = [];
+    private readonly Dictionary<string, DateTimeOffset> _versionChangedAt = [];
+    internal static readonly TimeSpan RebuildWindow = TimeSpan.FromMinutes(15);
+
+    private BackendUpdater? _serverUpdate;
+    /// <summary>Settings -> Server update. Owned by the store, not the window, so a running
+    /// update keeps being watched (and keeps reading "restarting") after Settings closes.</summary>
+    public BackendUpdater ServerUpdate => _serverUpdate ??= new BackendUpdater(this);
+
+    /// <summary>The Settings server-update flow is running a job on this server.</summary>
+    public void MarkServerUpdating(string serverId, string? target)
+    {
+        lock (_updateLock) _updatingServers[serverId] = target;
+    }
+
+    /// <summary>The job ended. A success also counts as a version change (the new version
+    /// may answer 503 while it re-reads its data), and the flyout refreshes at once.</summary>
+    public void ServerUpdateFinished(string serverId, bool succeeded)
+    {
+        lock (_updateLock)
+        {
+            _updatingServers.Remove(serverId);
+            if (succeeded) _versionChangedAt[serverId] = Now;
+        }
+        _ = RefreshAsync();
+        _ = FetchServerUpdateInfoAsync();
+    }
+
+    public bool IsServerUpdating(string serverId)
+    {
+        lock (_updateLock) return _updatingServers.ContainsKey(serverId);
+    }
+
+    private string? UpdateTarget(string serverId)
+    {
+        lock (_updateLock) return _updatingServers.GetValueOrDefault(serverId);
+    }
+
+    private void NoteHealthVersion(string serverId, string? version)
+    {
+        if (string.IsNullOrEmpty(version)) return;
+        lock (_updateLock)
+        {
+            if (_lastHealthVersion.TryGetValue(serverId, out var previous) && previous != version)
+                _versionChangedAt[serverId] = Now;
+            _lastHealthVersion[serverId] = version;
+        }
+    }
+
+    private bool RecentlyUpdated(string serverId)
+    {
+        lock (_updateLock) return _versionChangedAt.TryGetValue(serverId, out var at) && Now - at < RebuildWindow;
+    }
+
+    /// <summary>
+    /// Show a classified failure. When every failing server is one the companion is
+    /// updating and the failure looks like its planned outage, the state is Restarting; a
+    /// 503 within <see cref="RebuildWindow"/> of a version change gets the rebuilding wording.
+    /// </summary>
+    internal void ApplyFailure(ConnectionProblem problem)
+    {
+        var enabled = Settings.Servers.Where(s => s.Enabled).Select(s => s.Id).ToList();
+        var failed = _client is MultiServerTokdashClient multi && multi.FailedServerIds.Count > 0
+            ? multi.FailedServerIds.ToList()
+            : enabled;
+        if (problem.IsOutage && failed.Count > 0 && failed.All(IsServerUpdating))
+        {
+            Problem = ConnectionProblem.RestartingFor(UpdateTarget(failed[0]));
+            ConnectionState = ConnectionState.Restarting;
+            return;
+        }
+        if (problem.Kind == ProblemKind.Starting && failed.Count == 1 && RecentlyUpdated(failed[0]))
+            problem = problem with { Rebuilding = true };
+        Problem = problem;
+        ConnectionState = problem.IsAmber ? ConnectionState.Busy : ConnectionState.Offline;
     }
 
     /// <summary>
@@ -425,9 +527,10 @@ public sealed class CompanionStore : BindableBase
         ConnectionState.Connected => Settings.Servers.Count(s => s.Enabled) > 1
             ? L10n.T("servers_count", Settings.Servers.Count(s => s.Enabled))
             : L10n.T("server_connected", ServerName),
-        ConnectionState.Busy => L10n.T("busy"),
-        ConnectionState.Offline => L10n.T("offline"),
+        ConnectionState.Busy => Problem?.ConnectionLabel ?? L10n.T("busy"),
+        ConnectionState.Offline => Problem?.ConnectionLabel ?? L10n.T("offline"),
         ConnectionState.WrongService => L10n.T("not_tokdash"),
+        ConnectionState.Restarting => L10n.T("conn_restarting"),
         _ => "",
     };
 
@@ -435,7 +538,7 @@ public sealed class CompanionStore : BindableBase
     {
         ConnectionState.Connecting => "#FF9F0A",
         ConnectionState.Connected => "#30A74C",
-        ConnectionState.Busy => "#FF9F0A",
+        ConnectionState.Busy or ConnectionState.Restarting => "#FF9F0A",
         ConnectionState.Offline or ConnectionState.WrongService => "#FF453A",
         _ => "#FF453A",
     };
@@ -958,6 +1061,9 @@ public sealed class CompanionStore : BindableBase
                 ConnectionState = ConnectionState.WrongService;
                 return;
             }
+            if (_client is not MultiServerTokdashClient && Settings.Servers.FirstOrDefault(s => s.Enabled) is { } only)
+                NoteHealthVersion(only.Id, health.Version);
+            Problem = null;
             ConnectionState = ConnectionState.Connected;
 
             // Fetch each section independently so one failed request no longer discards
@@ -976,14 +1082,15 @@ public sealed class CompanionStore : BindableBase
             var glanceTask = FetchGlanceAsync(_client, glanceSource, period, today, offset, ct);
 
             bool usageFailed = false, usageBusy = false, quotaFailed = false, quotaBusy = false;
+            Exception? usageError = null, quotaError = null;
             UsageResponse? usage = null;
             QuotaResponse? quota = null;
             try { usage = await usageTask; }
-            catch (TokdashException ex) { usageFailed = true; usageBusy = ex.Error == TokdashError.Busy; }
-            catch { usageFailed = true; }
+            catch (TokdashException ex) { usageFailed = true; usageBusy = ex.Error == TokdashError.Busy; usageError = ex; }
+            catch (Exception ex) { usageFailed = true; usageError = ex; }
             try { quota = await quotaTask; }
-            catch (TokdashException ex) { quotaFailed = true; quotaBusy = ex.Error == TokdashError.Busy; }
-            catch { quotaFailed = true; }
+            catch (TokdashException ex) { quotaFailed = true; quotaBusy = ex.Error == TokdashError.Busy; quotaError = ex; }
+            catch (Exception ex) { quotaFailed = true; quotaError = ex; }
             var activeMs = await activeTask;
             var glance = await glanceTask;
             // A superseded request must not mutate the new instance's last-good data.
@@ -1008,7 +1115,13 @@ public sealed class CompanionStore : BindableBase
             {
                 // Health was ok but both real endpoints failed. If both were 503, the
                 // service is busy: show the Busy banner + dimmed last-good, not Connected.
-                if (usageBusy && quotaBusy) ConnectionState = ConnectionState.Busy;
+                // Any other failure both share (refused mid-cycle, 401 from a server whose
+                // /health is public) is shown as its class; mixed failures stay inline.
+                if (usageBusy && quotaBusy) ApplyFailure(new ConnectionProblem(ProblemKind.Starting, 503));
+                else if (!ct.IsCancellationRequested && usageError is not null && quotaError is not null
+                    && ConnectionProblem.Classify(usageError) is var shared
+                    && shared == ConnectionProblem.Classify(quotaError))
+                    ApplyFailure(shared);
                 _failures++;
                 _partial = false;
             }
@@ -1046,18 +1159,13 @@ public sealed class CompanionStore : BindableBase
             UpdateServerFailureCounts();
             _failures++;
             _partial = false;
-            ConnectionState = ex.Error switch
-            {
-                TokdashError.Busy => ConnectionState.Busy,
-                TokdashError.Offline or TokdashError.Timeout => ConnectionState.Offline,
-                _ => ConnectionState.Offline,
-            };
+            ApplyFailure(ConnectionProblem.Classify(ex));
         }
-        catch
+        catch (Exception ex)
         {
             _failures++;
             _partial = false;
-            ConnectionState = ConnectionState.Offline;
+            ApplyFailure(ConnectionProblem.Classify(ex));
         }
         OnPropertyChanged(nameof(FreshnessText));
         OnPropertyChanged(nameof(ShowsBanner));
@@ -1517,16 +1625,33 @@ public sealed class CompanionStore : BindableBase
             // Append "· stale" only when last-good data is older than the refresh window
             // (60s while open, 600s while closed) and the last fetch failed (offline/busy).
             double window = _open ? 60 : 600;
-            if ((ConnectionState is ConnectionState.Offline or ConnectionState.Busy) && age.TotalSeconds > window) text += L10n.T("stale_suffix");
-            if (_client is MultiServerTokdashClient multi && multi.FailedServerLabels.Count > 0)
-                text += " · " + L10n.T("servers_unavailable", string.Join(", ", multi.FailedServerLabels));
+            if ((ConnectionState is ConnectionState.Offline or ConnectionState.Busy or ConnectionState.Restarting) && age.TotalSeconds > window) text += L10n.T("stale_suffix");
+            if (_client is MultiServerTokdashClient multi && multi.FailedServers.Count > 0)
+            {
+                // A server the companion is updating is restarting, not unavailable.
+                var restarting = multi.FailedServers.Where(s => IsServerUpdating(s.Id)).Select(s => s.Label).ToList();
+                var unavailable = multi.FailedServers.Where(s => !IsServerUpdating(s.Id)).Select(s => s.Label).ToList();
+                if (unavailable.Count > 0) text += " · " + L10n.T("servers_unavailable", string.Join(", ", unavailable));
+                if (restarting.Count > 0) text += " · " + L10n.T("servers_restarting", string.Join(", ", restarting));
+            }
             return text;
         }
     }
 
-    public bool ShowsBanner => ConnectionState is ConnectionState.Offline or ConnectionState.Busy or ConnectionState.WrongService;
+    public bool ShowsBanner => ConnectionState is ConnectionState.Offline or ConnectionState.Busy
+        or ConnectionState.WrongService or ConnectionState.Restarting;
+
+    /// <summary>Banner buttons (spec §3): red classes get Retry + Settings, a wrong service
+    /// only Settings; amber states (busy, rebuilding, restarting) retry on their own.</summary>
+    public IReadOnlyList<string> BannerActions => ConnectionState switch
+    {
+        ConnectionState.Offline => ["retry", "settings"],
+        ConnectionState.WrongService => ["settings"],
+        _ => [],
+    };
     public string BannerTitle => ConnectionState switch
     {
+        ConnectionState.Offline or ConnectionState.Busy or ConnectionState.Restarting when Problem is { } p => p.Title,
         ConnectionState.Offline => L10n.T("banner_offline_title"),
         ConnectionState.Busy => L10n.T("banner_busy_title"),
         ConnectionState.WrongService => L10n.T("banner_wrong_title"),
@@ -1534,6 +1659,7 @@ public sealed class CompanionStore : BindableBase
     };
     public string BannerBody => ConnectionState switch
     {
+        ConnectionState.Offline or ConnectionState.Busy or ConnectionState.Restarting when Problem is { } p => p.Body,
         ConnectionState.Offline => L10n.T("banner_offline_body"),
         ConnectionState.Busy => L10n.T("banner_busy_body"),
         ConnectionState.WrongService => L10n.T("banner_wrong_body"),
@@ -1541,7 +1667,9 @@ public sealed class CompanionStore : BindableBase
     };
 }
 
-public enum ConnectionState { Connecting, Connected, Busy, Offline, WrongService }
+/// <summary>Restarting is the planned outage of an update the companion is driving
+/// (contract §Server update): amber, no Retry, never "Offline".</summary>
+public enum ConnectionState { Connecting, Connected, Busy, Offline, WrongService, Restarting }
 public enum QuotaView { Low, All }
 
 /// <summary>

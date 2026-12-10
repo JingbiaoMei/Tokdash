@@ -245,6 +245,14 @@ Remote browsers can drive the same flow, but only with an explicit opt-in:
    after a reload over the still-valid session); then it can click Update wherever that HTTPS
    origin serves the dashboard.
 
+
+The native companion app drives the same flow from **Settings → Server update**, for the one
+server picked there: it shows the versions, the live phases and the restart, joins an update
+already running from the CLI or the dashboard, and offers `tokdash update` where the server is
+not eligible or predates these endpoints. On a local or signed-in Tailscale Serve address it
+uses the write token like a local page; against a pinned `TOKDASH_UPDATE_ORIGIN` it asks for
+a `tokdash update-enroll` code and keeps the resulting session in memory only.
+
 The security model for all of this is `docs/SECURITY.md` → "The one authenticated-write
 exception".
 

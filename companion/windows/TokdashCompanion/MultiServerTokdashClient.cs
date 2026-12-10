@@ -234,7 +234,15 @@ public sealed class MultiServerTokdashClient : ITokdashClient
     private static void ThrowAggregateFailure<T>(IReadOnlyCollection<Settled<T>> rows) where T : class
     {
         if (rows.Count > 0 && rows.All(r => r.Error is TokdashException { Error: TokdashError.Busy }))
-            throw new TokdashException(TokdashError.Busy);
+            throw new TokdashException(TokdashError.Busy, 503);
+        // Every server failed the same way (all refused, all 401): show that class. Mixed
+        // failures read as the generic offline banner (contract §Connection problems).
+        var errors = rows.Select(r => r.Error).ToList();
+        if (errors.Count > 0 && errors.All(e => e is TokdashException))
+        {
+            var problems = errors.Select(e => ConnectionProblem.Classify(e!)).ToList();
+            if (problems.All(p => p == problems[0])) throw errors[0]!;
+        }
         throw new TokdashException(TokdashError.Offline);
     }
 

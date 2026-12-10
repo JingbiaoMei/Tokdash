@@ -1,0 +1,4 @@
+{
+  "detail": "This Tokdash server requires an access token.",
+  "code": "access_token_required"
+}

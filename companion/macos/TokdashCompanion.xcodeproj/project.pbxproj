@@ -20,6 +20,10 @@
 		7A1D4E90C2B85F3106DA47B1 /* UpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C4A93E7158B62D0AF37E4C9 /* UpdateChecker.swift */; };
 		9E5B72C4D8A031F76B24E0A5 /* UpdateCheckerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B86F1D0A47C29E5D0B31F6E /* UpdateCheckerTests.swift */; };
 		4D7C08B3E619A2F5C84B70D2 /* TestSettingsIsolation.swift in Sources */ = {isa = PBXBuildFile; fileRef = B25E6C41F70D83A9E5169C08 /* TestSettingsIsolation.swift */; };
+		A46418164C52D5D4CC18D294 /* BackendUpdate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87C81211FD1615FC5476D8B9 /* BackendUpdate.swift */; };
+		E668A28DFF7F4BCC05AF330B /* ConnectionProblem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A00B38EC2899632035C524B /* ConnectionProblem.swift */; };
+		A78404F3C9EF95DCC9F892B4 /* ConnectionProblemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20A6C5870E4C3D8B643EE06C /* ConnectionProblemTests.swift */; };
+		4C58216C657954F3E59B7513 /* ServerUpdateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B963A05674C8D6C9E8119033 /* ServerUpdateTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -48,6 +52,10 @@
 		0C4A93E7158B62D0AF37E4C9 /* UpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecker.swift; sourceTree = "<group>"; };
 		3B86F1D0A47C29E5D0B31F6E /* UpdateCheckerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateCheckerTests.swift; sourceTree = "<group>"; };
 		B25E6C41F70D83A9E5169C08 /* TestSettingsIsolation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestSettingsIsolation.swift; sourceTree = "<group>"; };
+		87C81211FD1615FC5476D8B9 /* BackendUpdate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendUpdate.swift; sourceTree = "<group>"; };
+		3A00B38EC2899632035C524B /* ConnectionProblem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionProblem.swift; sourceTree = "<group>"; };
+		20A6C5870E4C3D8B643EE06C /* ConnectionProblemTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionProblemTests.swift; sourceTree = "<group>"; };
+		B963A05674C8D6C9E8119033 /* ServerUpdateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerUpdateTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -55,7 +63,9 @@
 			isa = PBXGroup;
 			children = (
 				18A6EFC9283A634EF2082E8E /* Assets.xcassets */,
+				87C81211FD1615FC5476D8B9 /* BackendUpdate.swift */,
 				BB9529A73E929B5D04FE441F /* CompanionStore.swift */,
+				3A00B38EC2899632035C524B /* ConnectionProblem.swift */,
 				4408084C8B68D15BC7FF7BC2 /* ContentView.swift */,
 				6D8F0B2C4E5A6D8F0B2C4E5A /* L10n.swift */,
 				F0279861DC509F4ADF3BA67C /* SettingsView.swift */,
@@ -87,7 +97,9 @@
 		E7E80E6C3A97666ACDB95FFD /* TokdashCompanionTests */ = {
 			isa = PBXGroup;
 			children = (
+				20A6C5870E4C3D8B643EE06C /* ConnectionProblemTests.swift */,
 				AA7C11D3F0B14E5A9C0000B1 /* ContractV11Tests.swift */,
+				B963A05674C8D6C9E8119033 /* ServerUpdateTests.swift */,
 				533FED02CC525FDD803E98DF /* SnapshotTests.swift */,
 				E09EB8A40E58229B8C602AD0 /* TokdashClientTests.swift */,
 				3B86F1D0A47C29E5D0B31F6E /* UpdateCheckerTests.swift */,
@@ -181,7 +193,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A46418164C52D5D4CC18D294 /* BackendUpdate.swift in Sources */,
 				3F2AAB1A93347A45FB7926D0 /* CompanionStore.swift in Sources */,
+				E668A28DFF7F4BCC05AF330B /* ConnectionProblem.swift in Sources */,
 				9120FD65B0A0AD500A35D1D7 /* ContentView.swift in Sources */,
 				5C7E9A1B3D4F5C7E9A1B3D4F /* L10n.swift in Sources */,
 				2A3B118D7C238854FB9E8B87 /* SettingsView.swift in Sources */,
@@ -195,7 +209,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A78404F3C9EF95DCC9F892B4 /* ConnectionProblemTests.swift in Sources */,
 				AA7C11D3F0B14E5A9C0000B2 /* ContractV11Tests.swift in Sources */,
+				4C58216C657954F3E59B7513 /* ServerUpdateTests.swift in Sources */,
 				F2B24F35662EC29981D5D34A /* SnapshotTests.swift in Sources */,
 				F799280B7097DD043FEFF80A /* TokdashClientTests.swift in Sources */,
 				9E5B72C4D8A031F76B24E0A5 /* UpdateCheckerTests.swift in Sources */,

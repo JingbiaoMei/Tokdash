@@ -1,0 +1,391 @@
+{
+  "case": "server-update",
+  "comment": "Settings -> Server update (contract §Server update). `inspect` evaluates a capability answer for the selected server; `start` the answer to the user's explicit POST; `status` one progress poll. `capability`/`body` name fixtures; `capability_status`/`status` an HTTP answer with no payload; `failure` a transport failure from connection-problems.json. Strings are pinned in English for a server labelled `server_label`.",
+  "server_label": "wsl",
+  "expected": {
+    "inspect": [
+      {
+        "name": "available-loopback",
+        "base_url": "http://127.0.0.1:55423",
+        "capability": "update-capability-available.json",
+        "expected": {
+          "state": "available",
+          "plane": "local",
+          "headline": "wsl runs v2.7.8. v2.7.9 is available.",
+          "action": "Update wsl to v2.7.9"
+        }
+      },
+      {
+        "name": "available-serve-signed-in",
+        "base_url": "https://wsl.tail76535.ts.net/tokdash",
+        "capability": "update-capability-available.json",
+        "expected": {
+          "state": "available",
+          "plane": "local",
+          "headline": "wsl runs v2.7.8. v2.7.9 is available.",
+          "action": "Update wsl to v2.7.9"
+        }
+      },
+      {
+        "name": "remote-needs-pairing",
+        "base_url": "https://wsl.tail76535.ts.net/tokdash",
+        "capability": "update-capability-remote.json",
+        "expected": {
+          "state": "needs_pairing",
+          "plane": "remote",
+          "headline": "wsl runs v2.7.8. v2.7.9 is available.",
+          "action": null,
+          "detail_contains": "tokdash update-enroll"
+        }
+      },
+      {
+        "name": "remote-enrolled",
+        "base_url": "https://wsl.tail76535.ts.net/tokdash",
+        "capability": "update-capability-remote-enrolled.json",
+        "paired": true,
+        "expected": {
+          "state": "available",
+          "plane": "remote",
+          "headline": "wsl runs v2.7.8. v2.7.9 is available.",
+          "action": "Update wsl to v2.7.9"
+        }
+      },
+      {
+        "name": "remote-cookie-not-held",
+        "base_url": "https://wsl.tail76535.ts.net/tokdash",
+        "capability": "update-capability-remote-enrolled.json",
+        "paired": false,
+        "expected": {
+          "state": "needs_pairing",
+          "plane": "remote",
+          "action": null
+        }
+      },
+      {
+        "name": "legacy-no-plane-loopback",
+        "base_url": "http://127.0.0.1:55423",
+        "capability": "update-capability-legacy.json",
+        "expected": {
+          "state": "available",
+          "plane": "local",
+          "headline": "wsl runs v2.6.6. v2.7.9 is available.",
+          "action": "Update wsl to v2.7.9"
+        }
+      },
+      {
+        "name": "legacy-no-plane-remote",
+        "base_url": "https://wsl.tail76535.ts.net/tokdash",
+        "capability": "update-capability-legacy.json",
+        "expected": {
+          "state": "needs_pairing",
+          "plane": "remote",
+          "action": null
+        }
+      },
+      {
+        "name": "remote-over-http",
+        "base_url": "http://wsl.tail76535.ts.net:55423",
+        "capability": "update-capability-remote.json",
+        "expected": {
+          "state": "needs_pairing",
+          "plane": "remote",
+          "action": null,
+          "detail_contains": "https address",
+          "manual_command": "tokdash update"
+        }
+      },
+      {
+        "name": "ineligible",
+        "base_url": "http://127.0.0.1:55423",
+        "capability": "update-capability-ineligible.json",
+        "expected": {
+          "state": "ineligible",
+          "headline": "wsl can't update itself from here.",
+          "action": null,
+          "detail_contains": "setup-managed",
+          "manual_command": "tokdash update"
+        }
+      },
+      {
+        "name": "checks-off",
+        "base_url": "http://127.0.0.1:55423",
+        "capability": "update-capability-checks-off.json",
+        "expected": {
+          "state": "checks_off",
+          "headline": "wsl runs v2.7.8. Update checks are off on this server.",
+          "action": null,
+          "manual_command": "tokdash update"
+        }
+      },
+      {
+        "name": "up-to-date",
+        "base_url": "http://127.0.0.1:55423",
+        "capability": "update-capability-current.json",
+        "expected": {
+          "state": "up_to_date",
+          "headline": "wsl is up to date (v2.7.9).",
+          "action": null
+        }
+      },
+      {
+        "name": "joins-live-cli-job",
+        "base_url": "http://127.0.0.1:55423",
+        "capability": "update-capability-running.json",
+        "expected": {
+          "state": "running",
+          "attached": true,
+          "headline": "Updating wsl to v2.7.9…",
+          "detail_contains": "started from the terminal",
+          "steps": [
+            "done",
+            "done",
+            "now",
+            "todo"
+          ],
+          "action": null
+        }
+      },
+      {
+        "name": "last-attempt-failed",
+        "base_url": "http://127.0.0.1:55423",
+        "capability": "update-capability-failed.json",
+        "expected": {
+          "state": "available",
+          "headline": "wsl runs v2.7.8. v2.7.9 is available.",
+          "action": "Update wsl to v2.7.9",
+          "detail_contains": "package index"
+        }
+      },
+      {
+        "name": "server-too-old",
+        "base_url": "http://127.0.0.1:55423",
+        "capability_status": 404,
+        "expected": {
+          "state": "unsupported",
+          "headline": "wsl's Tokdash is too old to update from the companion.",
+          "action": null,
+          "manual_command": "tokdash update"
+        }
+      },
+      {
+        "name": "not-allowed-from-here",
+        "base_url": "http://192.168.1.20:55423",
+        "capability_status": 403,
+        "expected": {
+          "state": "not_allowed",
+          "headline": "wsl only accepts updates from its own machine or a paired dashboard.",
+          "action": null,
+          "manual_command": "tokdash update"
+        }
+      },
+      {
+        "name": "unauthorized",
+        "base_url": "https://wsl.tail76535.ts.net/tokdash",
+        "capability_status": 401,
+        "capability_body": "error-401-access-token.json",
+        "expected": {
+          "state": "unauthorized",
+          "status": 401,
+          "code": "access_token_required",
+          "headline": "wsl refused the companion (HTTP 401: access_token_required).",
+          "action": null
+        }
+      }
+    ],
+    "start": [
+      {
+        "name": "accepted",
+        "plane": "local",
+        "status": 202,
+        "body": "update-start-accepted.json",
+        "expected": {
+          "state": "running",
+          "attached": false,
+          "headline": "Updating wsl to v2.7.9…",
+          "steps": []
+        }
+      },
+      {
+        "name": "attached-to-cli",
+        "plane": "local",
+        "status": 200,
+        "body": "update-start-attached.json",
+        "expected": {
+          "state": "running",
+          "attached": true,
+          "detail_contains": "started from the terminal",
+          "steps": [
+            "done",
+            "done",
+            "now",
+            "todo"
+          ]
+        }
+      },
+      {
+        "name": "stale-target",
+        "plane": "local",
+        "status": 400,
+        "body": "update-start-stale-target.json",
+        "expected": {
+          "state": "failed",
+          "headline": "Update failed (request): Target v2.7.9 is not the available release (v2.8.0).",
+          "manual_command": "tokdash update"
+        }
+      },
+      {
+        "name": "ineligible",
+        "plane": "local",
+        "status": 403,
+        "body": "update-start-ineligible.json",
+        "expected": {
+          "state": "ineligible",
+          "detail_contains": "setup-managed",
+          "manual_command": "tokdash update"
+        }
+      },
+      {
+        "name": "remote-session-lost",
+        "plane": "remote",
+        "status": 403,
+        "body": null,
+        "expected": {
+          "state": "needs_pairing"
+        }
+      },
+      {
+        "name": "local-refused",
+        "plane": "local",
+        "status": 403,
+        "body": null,
+        "expected": {
+          "state": "not_allowed",
+          "manual_command": "tokdash update"
+        }
+      },
+      {
+        "name": "response-lost",
+        "plane": "local",
+        "status": null,
+        "failure": "connection_refused",
+        "expected": {
+          "state": "recovering"
+        }
+      }
+    ],
+    "status": [
+      {
+        "name": "installing",
+        "body": "update-status-installing.json",
+        "expected": {
+          "state": "running",
+          "restarting": false,
+          "detail": "Installing v2.7.9",
+          "steps": [
+            "done",
+            "done",
+            "now",
+            "todo"
+          ]
+        }
+      },
+      {
+        "name": "starting",
+        "body": "update-status-starting.json",
+        "expected": {
+          "state": "running",
+          "restarting": true,
+          "detail": "Restarting and verifying",
+          "steps": [
+            "done",
+            "done",
+            "done",
+            "now"
+          ]
+        }
+      },
+      {
+        "name": "succeeded",
+        "body": "update-status-succeeded.json",
+        "expected": {
+          "state": "succeeded",
+          "headline": "wsl updated to v2.7.9."
+        }
+      },
+      {
+        "name": "failed",
+        "body": "update-status-failed.json",
+        "expected": {
+          "state": "failed",
+          "headline": "Update failed (starting): The new version did not answer its readiness probe. The previous version was restored.",
+          "manual_command": "tokdash update"
+        }
+      },
+      {
+        "name": "outage-refused",
+        "failure": "connection_refused",
+        "expected": {
+          "state": "running",
+          "restarting": true,
+          "detail": "wsl is restarting. Reconnecting…"
+        }
+      },
+      {
+        "name": "outage-gateway",
+        "failure": "http_502",
+        "expected": {
+          "state": "running",
+          "restarting": true,
+          "detail": "wsl is restarting. Reconnecting…"
+        }
+      },
+      {
+        "name": "outage-cold-start",
+        "failure": "http_503",
+        "expected": {
+          "state": "running",
+          "restarting": true,
+          "detail": "wsl is restarting. Reconnecting…"
+        }
+      }
+    ],
+    "steps": {
+      "comment": "The four visible steps mirror the dashboard: ready counts as starting; accepted/preflight show no steps.",
+      "labels": [
+        "Stopping the service",
+        "Backing up usage data",
+        "Installing v2.7.9",
+        "Restarting and verifying"
+      ]
+    },
+    "requests": {
+      "comment": "What goes on the wire. Native clients never send Origin. Inspection is GETs only; the one POST is the user's click.",
+      "inspect": [
+        "GET /health",
+        "GET /api/update/capability"
+      ],
+      "start_local": [
+        "GET /health",
+        "GET /api/csrf-token",
+        "POST /api/update/start"
+      ],
+      "start_remote": [
+        "GET /health",
+        "POST /api/update/start"
+      ],
+      "start_body": {
+        "version": "2.7.9",
+        "client": "companion"
+      },
+      "local_write_header": "X-Tokdash-Token",
+      "remote_write_header": "X-Tokdash-Csrf",
+      "remote_cookie": "tokdash_update_session",
+      "pair": [
+        "POST /api/update/enroll"
+      ],
+      "poll": [
+        "GET /api/update/status?job=20261210091500-a1b2c3"
+      ]
+    }
+  }
+}

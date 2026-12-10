@@ -408,6 +408,7 @@ internal static class Program
                 ConnectionState.Busy => L10n.T("tooltip_busy"),
                 ConnectionState.Offline => L10n.T("tooltip_offline"),
                 ConnectionState.WrongService => L10n.T("tooltip_not_tokdash"),
+                ConnectionState.Restarting => L10n.T("tooltip_restarting"),
                 _ => L10n.T("tooltip_default"),
             };
         if (tip.Length > 127) tip = tip[..127];

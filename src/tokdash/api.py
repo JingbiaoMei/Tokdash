@@ -3691,7 +3691,12 @@ def update_start(request: Request, payload: Dict[str, Any] = None) -> JSONRespon
     if not ok:
         raise HTTPException(status_code=403, detail="unavailable")
     version = str((payload or {}).get("version") or "").strip()
-    status, body = update_control.start_update(version, current_version=__version__)
+    # Attribution only, recorded as the job's trigger so a client that attaches to a
+    # running job can say who started it. It never reaches a decision or a command:
+    # anything but the native companion's own label reads as the dashboard.
+    client = str((payload or {}).get("client") or "").strip().lower()
+    trigger = "companion" if client == "companion" else "dashboard"
+    status, body = update_control.start_update(version, current_version=__version__, trigger=trigger)
     return JSONResponse(body, status_code=status)
 
 

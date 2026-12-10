@@ -1,0 +1,226 @@
+{
+  "case": "connection-problems",
+  "comment": "One row per failure the companion classifies (contract §Connection problems). `failure` names a transport failure or an HTTP answer; each native suite turns it into its platform's error and asserts the classification and the banner strings. `body` names a fixture returned with an HTTP failure. Strings are pinned in English.",
+  "expected": {
+    "cases": [
+      {
+        "failure": "connection_refused",
+        "expected": {
+          "kind": "not_running",
+          "connection": "Not running",
+          "dot": "err",
+          "title": "Tokdash is not running",
+          "body_contains": "tokdash serve",
+          "actions": [
+            "Retry",
+            "Settings"
+          ]
+        }
+      },
+      {
+        "failure": "host_unreachable",
+        "expected": {
+          "kind": "unreachable",
+          "connection": "Offline",
+          "dot": "err",
+          "title": "Can't reach this server",
+          "body_contains": "Tailscale",
+          "actions": [
+            "Retry",
+            "Settings"
+          ]
+        }
+      },
+      {
+        "failure": "dns",
+        "expected": {
+          "kind": "unreachable",
+          "connection": "Offline",
+          "dot": "err",
+          "title": "Can't reach this server",
+          "body_contains": "address",
+          "actions": [
+            "Retry",
+            "Settings"
+          ]
+        }
+      },
+      {
+        "failure": "timeout",
+        "expected": {
+          "kind": "timed_out",
+          "connection": "Offline",
+          "dot": "err",
+          "title": "Tokdash is not reachable",
+          "body_contains": "Start Tokdash",
+          "actions": [
+            "Retry",
+            "Settings"
+          ]
+        }
+      },
+      {
+        "failure": "tls",
+        "expected": {
+          "kind": "tls",
+          "connection": "Certificate error",
+          "dot": "err",
+          "title": "Secure connection failed",
+          "body_contains": "certificate",
+          "actions": [
+            "Retry",
+            "Settings"
+          ]
+        }
+      },
+      {
+        "failure": "http_401",
+        "body": "error-401-access-token.json",
+        "expected": {
+          "kind": "unauthorized",
+          "status": 401,
+          "code": "access_token_required",
+          "connection": "Not authorized",
+          "dot": "err",
+          "title": "Tokdash refused the companion",
+          "body_contains": "HTTP 401 (access_token_required)",
+          "actions": [
+            "Retry",
+            "Settings"
+          ]
+        }
+      },
+      {
+        "failure": "http_403",
+        "expected": {
+          "kind": "unauthorized",
+          "status": 403,
+          "code": null,
+          "connection": "Not authorized",
+          "dot": "err",
+          "title": "Tokdash refused the companion",
+          "body_contains": "HTTP 403",
+          "actions": [
+            "Retry",
+            "Settings"
+          ]
+        }
+      },
+      {
+        "failure": "http_503",
+        "expected": {
+          "kind": "starting",
+          "status": 503,
+          "connection": "Busy",
+          "dot": "busy",
+          "title": "Tokdash is busy - retrying",
+          "body_contains": "Backing off",
+          "actions": []
+        }
+      },
+      {
+        "failure": "http_500",
+        "expected": {
+          "kind": "server_error",
+          "status": 500,
+          "connection": "Server error",
+          "dot": "err",
+          "title": "Tokdash returned an error",
+          "body_contains": "HTTP 500",
+          "actions": [
+            "Retry",
+            "Settings"
+          ]
+        }
+      },
+      {
+        "failure": "http_502",
+        "expected": {
+          "kind": "server_error",
+          "status": 502,
+          "connection": "Server error",
+          "dot": "err",
+          "title": "Tokdash returned an error",
+          "body_contains": "Tokdash running on that machine",
+          "actions": [
+            "Retry",
+            "Settings"
+          ]
+        }
+      },
+      {
+        "failure": "http_404",
+        "expected": {
+          "kind": "incompatible",
+          "status": 404,
+          "connection": "Incompatible",
+          "dot": "err",
+          "title": "This server doesn't match the companion",
+          "body_contains": "tokdash update",
+          "actions": [
+            "Retry",
+            "Settings"
+          ]
+        }
+      },
+      {
+        "failure": "malformed_json",
+        "expected": {
+          "kind": "malformed",
+          "connection": "Bad response",
+          "dot": "err",
+          "title": "Unexpected response",
+          "body_contains": "sign-in page",
+          "actions": [
+            "Retry",
+            "Settings"
+          ]
+        }
+      },
+      {
+        "failure": "html_page",
+        "expected": {
+          "kind": "malformed",
+          "connection": "Bad response",
+          "dot": "err",
+          "title": "Unexpected response",
+          "body_contains": "sign-in page",
+          "actions": [
+            "Retry",
+            "Settings"
+          ]
+        }
+      }
+    ],
+    "restarting": {
+      "comment": "A failure on a server the companion is updating reads as the planned restart, never as offline (contract §Server update, Restart and reconnection).",
+      "failures": [
+        "connection_refused",
+        "http_502",
+        "http_503",
+        "timeout"
+      ],
+      "target": "2.7.9",
+      "expected": {
+        "kind": "restarting",
+        "connection": "Restarting",
+        "dot": "busy",
+        "title": "Tokdash is restarting for an update",
+        "body_contains": "v2.7.9",
+        "actions": []
+      }
+    },
+    "rebuilding": {
+      "comment": "A 503 within 15 minutes of this server's /health version changing: the new version is re-reading its data.",
+      "failure": "http_503",
+      "expected": {
+        "kind": "starting",
+        "connection": "Busy",
+        "dot": "busy",
+        "title": "Tokdash is rebuilding after an update",
+        "body_contains": "few minutes",
+        "actions": []
+      }
+    }
+  }
+}

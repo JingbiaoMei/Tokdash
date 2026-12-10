@@ -54,7 +54,9 @@ host. See `docs/IMPLEMENTATION_SPEC.md` §10.
 ## Out of scope
 
 Electron, Tauri, webview, telemetry, credential scanning, third-party UI
-frameworks. The companion is a read-only client.
+frameworks. The companion is a read-only client with one deliberate exception:
+Settings -> Server update starts the selected server's own update on the user's
+click (`contract/COMPANION_API.md` "Server update (the one write)").
 
 ## Status
 

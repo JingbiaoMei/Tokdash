@@ -39,9 +39,7 @@ struct ContentView: View {
         }
     }
 
-    private var showsBanner: Bool {
-        store.connectionState == .offline || store.connectionState == .busy || store.connectionState == .wrongService
-    }
+    private var showsBanner: Bool { store.showsBanner }
 }
 
 private struct HeaderSection: View {
@@ -58,7 +56,7 @@ private struct HeaderSection: View {
                 .font(.system(size: 13, weight: .semibold))
             HStack(spacing: 5) {
                 Circle()
-                    .fill(store.connectionState.dotColor)
+                    .fill(store.dotColor)
                     .frame(width: 7, height: 7)
                 Text(store.connectionLabel)
                     .font(.system(size: 12))
@@ -95,8 +93,8 @@ private struct BannerSection: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 9) {
-            Image(systemName: store.connectionState == .busy ? "exclamationmark.triangle.fill" : "exclamationmark.circle.fill")
-                .foregroundStyle(store.connectionState == .busy ? .orange : .red)
+            Image(systemName: amber ? "exclamationmark.triangle.fill" : "exclamationmark.circle.fill")
+                .foregroundStyle(amber ? .orange : .red)
                 .font(.system(size: 14))
             VStack(alignment: .leading, spacing: 2) {
                 Text(bannerTitle)
@@ -104,10 +102,10 @@ private struct BannerSection: View {
                 Text(bannerBody)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                // Retry + Settings actions per spec §3 (busy auto-retries, no buttons).
-                if store.connectionState == .offline || store.connectionState == .wrongService {
+                // Retry + Settings actions per spec §3 (busy/restarting auto-retry, no buttons).
+                if !store.bannerActions.isEmpty {
                     HStack(spacing: 8) {
-                        if store.connectionState == .offline {
+                        if store.bannerActions.contains("retry") {
                             Button(L10n.t("retry")) { store.refresh() }
                                 .font(.system(size: 12))
                         }
@@ -125,23 +123,9 @@ private struct BannerSection: View {
         .frame(width: CompanionLayout.popoverWidth - 32, alignment: .leading)
     }
 
-    private var bannerTitle: String {
-        switch store.connectionState {
-        case .offline: return L10n.t("banner_offline_title")
-        case .busy: return L10n.t("banner_busy_title")
-        case .wrongService: return L10n.t("banner_wrong_title")
-        default: return ""
-        }
-    }
-
-    private var bannerBody: String {
-        switch store.connectionState {
-        case .offline: return L10n.t("banner_offline_body")
-        case .busy: return L10n.t("banner_busy_body")
-        case .wrongService: return L10n.t("banner_wrong_body")
-        default: return ""
-        }
-    }
+    private var amber: Bool { store.connectionState == .busy || store.connectionState == .restarting }
+    private var bannerTitle: String { store.bannerTitle }
+    private var bannerBody: String { store.bannerBody }
 }
 
 /// Compact period switch (Day | Week | Month | Year), styled after the Windows
@@ -314,7 +298,7 @@ private struct HeroSection: View {
         // A concrete width forces every child to lay out at the popover's real content
         // width in EVERY layout pass, so the texts wrap and the bars size from real space.
         .frame(width: CompanionLayout.popoverWidth - 32, alignment: .leading)
-        .opacity((store.connectionState == .offline || store.connectionState == .busy) ? 0.45 : 1)
+        .opacity(store.dimsLastGood ? 0.45 : 1)
     }
 
     @ViewBuilder
@@ -677,7 +661,7 @@ private struct PerServerSection: View {
         }
         // Hard width: a long server label must never widen the flyout past the popover.
         .frame(width: CompanionLayout.popoverWidth - 32, alignment: .leading)
-        .opacity((store.connectionState == .offline || store.connectionState == .busy) ? 0.45 : 1)
+        .opacity(store.dimsLastGood ? 0.45 : 1)
     }
 }
 
@@ -737,7 +721,7 @@ private struct QuotaSection: View {
         // Hard width for the same reason as HeroSection: one unbounded row ideal must
         // never widen the whole flyout past the popover.
         .frame(width: CompanionLayout.popoverWidth - 32, alignment: .leading)
-        .opacity((store.connectionState == .offline || store.connectionState == .busy) ? 0.45 : 1)
+        .opacity(store.dimsLastGood ? 0.45 : 1)
     }
 
     @ViewBuilder

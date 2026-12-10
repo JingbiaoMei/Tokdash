@@ -517,9 +517,14 @@ async function main() {
   if (scenario === 'token-composition-resets-on-an-empty-range') {
     // A stand-in for the bar animation that logs, in order, everything that
     // touches the cache bar: an animation started, one stopped, a width written.
+    // The cache segment is a share, not a hit rate, so the hit-rate animator
+    // (which also recolours the bar) is logged apart from the share animator.
     const events = [];
-    window.TokDashAnimations.animateCacheHitBar = (bar, pct) => {
+    window.TokDashAnimations.animateShareBar = (bar, pct) => {
       events.push(`animate:${bar.id}:${pct.toFixed(1)}`);
+    };
+    window.TokDashAnimations.animateCacheHitBar = (bar, pct) => {
+      events.push(`hit-rate:${bar.id}:${pct.toFixed(1)}`);
     };
     window.TokDashAnimations.stopCacheHitBar = (bar) => { events.push(`stop:${bar.id}`); };
     let cacheWidth = '';

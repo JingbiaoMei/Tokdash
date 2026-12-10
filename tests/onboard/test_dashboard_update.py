@@ -763,6 +763,66 @@ def test_api_capability_rejects_foreign_host(loopback_app):
     assert r.status_code == 403
 
 
+# Tailscale Serve sets this for a signed-in user's device (never for Funnel or a
+# tagged device), and that page writes like a loopback page.
+TAILNET_USER = {"host": TAILNET_HOST, "origin": TAILNET_ORIGIN,
+                "tailscale-user-login": "owner@example.com"}
+
+
+def test_api_capability_tells_a_serve_page_its_plane(loopback_app, tmp_path, monkeypatch):
+    # The page cannot tell from its hostname whether Serve vouched for it, so the
+    # capability answer names the write path the server will accept.
+    job = _seed_job(tmp_path)
+    client = _client()
+    assert client.get("/api/update/capability", headers={"host": HOST}).json()["plane"] == "local"
+    r = client.get("/api/update/capability", headers=TAILNET_USER)
+    assert r.status_code == 200
+    assert r.json()["plane"] == "local"
+    assert r.json()["latest_job"]["id"] == job["id"], "a local page sees the journal"
+
+    # No identity header: the enrollment plane when an origin is pinned, else nothing.
+    unvouched = {"host": TAILNET_HOST, "origin": TAILNET_ORIGIN}
+    assert client.get("/api/update/capability", headers=unvouched).status_code == 403
+    monkeypatch.setenv("TOKDASH_UPDATE_ORIGIN", TAILNET_ORIGIN)
+    assert client.get("/api/update/capability", headers=unvouched).json()["plane"] == "remote"
+
+    # Another machine's dashboard on the same tailnet is not this page.
+    other = {**TAILNET_USER, "host": "other.tail76535.ts.net"}
+    assert client.get("/api/update/capability", headers=other).status_code == 403
+
+
+def test_api_serve_page_is_not_local_on_a_wide_bind():
+    # On 0.0.0.0 anyone on the network can send a MagicDNS Host and the identity
+    # header, so neither proves the request came through Serve: no local plane, and
+    # the job journal stays out of reach.
+    api.app.state.bind = "0.0.0.0"
+    api.app.state.port = 55423
+    try:
+        client = _client()
+        assert client.get("/api/update/capability", headers=TAILNET_USER).status_code == 403
+        assert client.get("/api/update/status", headers=TAILNET_USER).status_code == 403
+    finally:
+        api.app.state.bind = None
+        api.app.state.port = None
+
+
+def test_api_start_from_a_serve_page_takes_the_loopback_token(loopback_app):
+    # The write gate admits it and the handler runs: what comes back is the handler's
+    # own verdict on this (unmanaged) test install, not the gate's flat refusal.
+    client = _client()
+    r = client.post("/api/update/start", json={"version": "9.9.9"},
+                    headers={**TAILNET_USER, "x-tokdash-token": api._CSRF_TOKEN})
+    assert r.status_code == 403
+    assert r.json().get("manual_command"), r.json()
+    # Without the token the gate refuses, exactly as on loopback.
+    r = client.post("/api/update/start", json={"version": "9.9.9"}, headers=TAILNET_USER)
+    assert r.status_code == 403 and "manual_command" not in r.json()
+    # Pairing is for the remote plane only; a local page has nothing to enroll.
+    r = client.post("/api/update/enroll", json={"code": "x"},
+                    headers={**TAILNET_USER, "x-tokdash-token": api._CSRF_TOKEN})
+    assert r.status_code == 403
+
+
 @systemd_only
 def test_api_capability_hides_job_from_unenrolled_remote(loopback_app, eligible_env, tmp_path,
                                                           monkeypatch):
@@ -2082,3 +2142,60 @@ def test_boot_reconciliation_marks_stale_failed():
         update_jobs._store(data)
     update_jobs.reconcile_boot()
     assert update_jobs.get_job(job["id"], reconcile=False)["phase"] == "failed"
+
+
+_PLANE_HARNESS = r"""
+const t = (key) => key;
+class El { constructor(id) { this.id = id; this.hidden = true; this.textContent = ''; } }
+let dom = {};
+const document = { getElementById: (id) => (dom[id] = dom[id] || new El(id)) };
+let location = { hostname: '' };
+let updateCapabilityInfo = null;
+
+__FUNCTIONS__
+
+const out = {};
+for (const c of JSON.parse(process.argv[2])) {
+  dom = {};
+  location = { hostname: c.hostname };
+  updateCapabilityInfo = c.capability;
+  renderUpdateApply();
+  out[c.name] = {
+    local: updateIsLocalHost(),
+    applyHidden: dom.updateApplyBtn.hidden,
+    enrollHidden: dom.updateEnrollRow.hidden,
+    label: dom.updateTermLabel.textContent,
+  };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_vouched_serve_page_gets_the_update_button(tmp_path):
+    # A Tailscale Serve page shows "Update to vX" straight away when the server says
+    # it is on the local plane, and writes with the loopback token. A Serve page the
+    # server did not vouch for keeps the enrollment flow or the terminal command.
+    html = index_source()
+    script = tmp_path / "plane.js"
+    script.write_text(_PLANE_HARNESS.replace("__FUNCTIONS__", "\n".join(
+        extract_js_function(html, sig) for sig in (
+            "function updateIsLocalHost() {", "function updateUi() {",
+            "function updateTermLabel() {", "function renderUpdateApply() {"))), encoding="utf-8")
+    eligible = {"eligible": True, "target": "9.9.9", "remote_updates_enabled": False, "enrolled": False}
+    cases = [
+        {"name": "serve_local", "hostname": TAILNET_HOST, "capability": {**eligible, "plane": "local"}},
+        {"name": "serve_remote_unenrolled", "hostname": TAILNET_HOST,
+         "capability": {**eligible, "plane": "remote", "remote_updates_enabled": True}},
+        {"name": "serve_no_capability", "hostname": TAILNET_HOST, "capability": None},
+        {"name": "loopback", "hostname": "127.0.0.1", "capability": {**eligible, "plane": "local"}},
+    ]
+    out = json.loads(run_node(script, json.dumps(cases)))
+    assert out["serve_local"] == {"local": True, "applyHidden": False, "enrollHidden": True,
+                                  "label": "updateTermPrefer"}
+    assert out["serve_remote_unenrolled"] == {"local": False, "applyHidden": True, "enrollHidden": False,
+                                              "label": "updateTermPrefer"}
+    assert out["serve_no_capability"]["local"] is False
+    assert out["serve_no_capability"]["applyHidden"] is True
+    assert out["serve_no_capability"]["label"] == "updateTermRun"
+    assert out["loopback"]["local"] is True and out["loopback"]["applyHidden"] is False

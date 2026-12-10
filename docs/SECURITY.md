@@ -15,7 +15,7 @@ If that’s not available for your fork:
 - **No telemetry**: Tokdash does not intentionally send your data anywhere.
 - **Local parsing**: usage is computed from local session files (see [supported clients](reference/SUPPORTED_CLIENTS.md)).
 - **Optional quota polling**: the Quota tab is local-only by default. Per-provider API polling can be enabled from the tab or with `tokdash quota consent`; it uses your local CLI credentials only to call that provider's own quota endpoint, and stores responses in the local usage SQLite DB. See [quota tracking internals](reference/QUOTA.md).
-- **Server exposure**: Tokdash binds to `127.0.0.1` by default. Tailscale Serve provides private read-only access (apart from the opt-in click-to-update exception below), SSH forwarding provides authenticated write access, and `--bind 0.0.0.0` explicitly exposes unauthenticated reads on every interface. See the [remote-access guide](guides/REMOTE_ACCESS.md).
+- **Server exposure**: Tokdash binds to `127.0.0.1` by default. Tailscale Serve provides private access with write access for signed-in tailnet users, SSH forwarding provides authenticated write access, and `--bind 0.0.0.0` explicitly exposes unauthenticated reads on every interface. See the [remote-access guide](guides/REMOTE_ACCESS.md).
 
 ## Scope notes
 
@@ -37,13 +37,22 @@ as non-loopback):
 - **Host/Origin allowlist.** `Host` (and any `Origin`/`Referer`) must be a loopback address
   derived from the configured bind/port. `Origin`/`Referer` are matched scheme-aware and
   HTTP-only. An absent `Origin`/`Referer` does not fail this check — the token below is what
-  stops header-less cross-site form posts. This blocks DNS-rebinding and writes arriving
-  through **Tailscale Serve**: it forwards from `127.0.0.1` but carries the tailnet hostname
-  as `Host` and an `https://` `Origin`, both of which are rejected. A malformed/unparseable
+  stops header-less cross-site form posts. This blocks DNS-rebinding. A malformed/unparseable
   `Referer` also fails closed (treated as cross-origin → `403`, never a `500`).
+- **Tailscale Serve counts as local for signed-in users.** Serve forwards from `127.0.0.1`
+  with the MagicDNS name as `Host` (`<machine>.<tailnet>.ts.net`) and an `https://` `Origin`.
+  Such a request passes the allowlist when all of these hold: the `Host` is a MagicDNS machine
+  name, any `Origin`/`Referer` is exactly `https://` plus that `Host` (so another tailnet
+  machine's dashboard cannot write here or read the token), and the request carries the
+  `Tailscale-User-Login` header that Serve adds for a signed-in user's device and strips from
+  client input. Funnel requests (the public internet, also marked `Tailscale-Funnel-Request`)
+  and requests from tagged devices carry no such header and stay read-only. The loopback bind
+  above is what makes the `Host` and identity header trustworthy: only a local process or
+  tailscaled can reach the socket. Set `TOKDASH_TAILNET_WRITES=0` to make Serve read-only
+  again.
 - **Per-session token.** A random token is minted each server start and required as
-  `X-Tokdash-Token`. The dashboard fetches it from `GET /api/csrf-token` (itself loopback/
-  same-origin gated, so another localhost port can't read it).
+  `X-Tokdash-Token`. The dashboard fetches it from `GET /api/csrf-token` (itself gated by the
+  same Host/Origin rules, so another localhost port or another tailnet machine can't read it).
 
 ### The one authenticated-write exception: dashboard click-to-update
 
@@ -67,17 +76,20 @@ the loopback/Host/token trio:
   process (a transient `systemd-run --user` unit), never a thread/child of the service it stops.
   `GET /api/update/status` requires the same enrolled session.
 
-This is the ONLY write that reaches a non-loopback caller, and only over an HTTPS origin the
-operator configured. Everything else — `PUT /api/pricing-db`, the quota/consent/settings writes,
-`POST /api/update-check/consent` — remains loopback-gated exactly as before. A localhost browser
-uses the ordinary loopback write path (`X-Tokdash-Token`) for `/api/update/start`; the pairing
-chain is only for remote origins.
+Outside the local plane (loopback, `ssh -L`, and Tailscale Serve pages of signed-in users),
+this is the only write that reaches a caller, and only over an HTTPS origin the operator
+configured. Everything else — `PUT /api/pricing-db`, the quota/consent/settings writes,
+`POST /api/update-check/consent` — stays on the local write gate. A local browser, including a
+Serve page of a signed-in user, uses the ordinary write path (`X-Tokdash-Token`) for
+`/api/update/start`; `GET /api/update/capability` reports which path applies as `plane`. The
+pairing chain is for other origins, such as a custom reverse proxy, a tagged device, or a
+deployment with `TOKDASH_TAILNET_WRITES=0`.
 
 For setup commands and a comparison of remote-access methods, see
 [`REMOTE_ACCESS.md`](guides/REMOTE_ACCESS.md). Prefer `ssh -L` forwarding, Tailscale Serve,
 or Cloudflare Tunnel protected by Cloudflare Access over a non-loopback bind.
 
-The methods differ in **who authenticates the reader** and, for **writes**, all but one
+The methods differ in **who authenticates the reader** and, for **writes**, all but two
 fail the Host/Origin allowlist — provided the gateway preserves the browser's external
 headers:
 
@@ -86,12 +98,15 @@ headers:
   and reliably distinguishing a forwarded-localhost connection from a genuine local one is
   not possible from HTTP headers. If you do not want SSH-forwarded writes, bind to a
   non-loopback address (which disables all writes) or stop the service when you are done.
-- **Tailscale Serve** requests are effectively read-only *through the write gate* (their foreign
-  `Host` / `https` `Origin` fail the allowlist). Tailscale identity is the read-access boundary:
-  only devices on your tailnet can connect. The single carve-out is the authenticated
-  click-to-update plane above: if you pin this Serve hostname in `TOKDASH_UPDATE_ORIGIN`, an
-  enrolled + CSRF-tokened browser on your tailnet may start an update — that is the feature
-  working as designed, and pinning the origin IS the opt-in.
+- **Tailscale Serve** requests from a signed-in user's device are allowed to write, for the
+  same reason as `ssh -L`: Tailscale has already authenticated the user, and tailscaled vouches
+  for it with `Tailscale-User-Login`. Your tailnet ACLs are therefore the write boundary as well
+  as the read boundary: anyone they let reach this machine can change settings, replace the
+  pricing DB, and start an update. So can any page served from the same Serve origin, such as
+  another app proxied under `/` on the same hostname, because it is same-origin with the
+  dashboard; serving Tokdash on its own HTTPS port gives it an origin of its own and shuts
+  those apps out. Requests from tagged devices stay read-only (the click-to-update pairing above
+  still works for them), and `TOKDASH_TAILNET_WRITES=0` makes all Serve traffic read-only.
 - **Cloudflare Tunnel** requests fail the same allowlist — cloudflared preserves the
   external `Host`/`Origin` — and are read-only through the gate. The tunnel alone
   authenticates no one — a **Cloudflare Access** application in front of the hostname is
@@ -104,8 +119,8 @@ headers:
 - **Public tunnels without edge authentication** (Tailscale Funnel, Cloudflare Quick
   Tunnels, bare ngrok, LocalTunnel) expose the unauthenticated read API to the public
   internet. Writes still fail closed — these services preserve the external
-  `Host`/`Origin`, which fail the allowlist — but per the policy above, do not expose
-  Tokdash this way.
+  `Host`/`Origin`, which fail the allowlist, and Funnel requests carry no Tailscale user
+  identity — but per the policy above, do not expose Tokdash this way.
 
 Every read-only claim above rests on header preservation. A proxy that rewrites `Host` to a
 loopback address **and** also rewrites `Origin`/`Referer` to a loopback origin — or removes
@@ -120,17 +135,19 @@ read-only usage endpoints — no quota is consumed and nothing provider-side is 
 is served as `GET`, like the other read routes, and is **not** subject to the write-protection
 gate above. Likewise, `GET /api/update-check` only performs a read-only PyPI version check plus
 an in-memory cache (no disk write, no config change) and is also served as `GET`. That means
-both keep working over Tailscale Serve, WSL port-forwarding, or any other forward that only
-proxies loopback traffic, even though those paths reject genuine writes. The config-write
-endpoints (`PUT /api/pricing-db`, `POST /api/quota/consent`, `POST /api/quota/settings`,
-`POST /api/update-check/consent`) are unaffected and remain loopback-only as described above.
+both keep working over Tailscale Serve (including from tagged devices), WSL port-forwarding, or
+any other forward that only proxies loopback traffic, even where that path rejects genuine
+writes. The config-write endpoints (`PUT /api/pricing-db`, `POST /api/quota/consent`,
+`POST /api/quota/settings`, `POST /api/update-check/consent`) are unaffected and stay on the
+write gate described above.
 
 The default CORS policy permits loopback origins and HTTPS reads between Tailscale Serve hosts
 with the same `<tailnet-name>.ts.net` suffix. Other browser-page origins require
 `TOKDASH_ALLOW_ORIGINS` / `TOKDASH_ALLOW_ORIGIN_REGEX`; setting either option replaces the default
 origin policy, so list every required origin. CORS is unrelated to the write gate and never grants
 write access to a non-loopback bind — loopback bind + Host/Origin + token are still required for
-every mutating request.
+every mutating request. The same-tailnet read grant does not extend to writes: a Serve page
+writes only to the daemon behind its own hostname.
 
 On WSL2, bind to `127.0.0.1` (the default), not `0.0.0.0`. Windows' localhost forwarding into
 WSL preserves a loopback `Host` header, so the guarded writes above keep working from Windows;

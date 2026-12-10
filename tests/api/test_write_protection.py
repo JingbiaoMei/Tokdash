@@ -500,3 +500,143 @@ def test_malformed_referer_returns_403_through_asgi(monkeypatch):
          "content-type": "application/json", "x-tokdash-token": api._CSRF_TOKEN},
     )
     assert status == 403
+
+
+# --- Tailscale Serve counts as local ---------------------------------------------
+# Serve forwards from 127.0.0.1 with the MagicDNS name as Host and, for a signed-in
+# tailnet user's device, a Tailscale-User-Login it sets itself. That page gets the
+# loopback page's write access; Funnel, tagged devices, other tailnet machines' pages
+# and wide binds do not.
+
+SERVE_HOST = "wsl.tail76535.ts.net"
+SERVE_ORIGIN = "https://wsl.tail76535.ts.net"
+
+
+def _serve(**kw):
+    h = {"host": SERVE_HOST, "origin": SERVE_ORIGIN, "tailscale-user-login": "owner@example.com"}
+    h.update({k.replace("_", "-"): v for k, v in kw.items()})
+    return {k: v for k, v in h.items() if v is not None}
+
+
+def _tok(**kw):
+    return _serve(**{"x-tokdash-token": api._CSRF_TOKEN, **kw})
+
+
+def test_serve_page_of_signed_in_tailnet_user_may_write():
+    assert _deny("PUT", _tok()) is None
+    # A client that sends no Origin at all (curl on a tailnet machine) is judged like
+    # one on loopback: Host and token decide.
+    assert _deny("PUT", _tok(origin=None)) is None
+    assert _deny("PUT", _tok(origin=None, referer=SERVE_ORIGIN + "/tokdash/")) is None
+
+
+def test_serve_write_still_needs_the_token():
+    assert _deny("PUT", _serve()) is not None
+    assert _deny("PUT", _serve(**{"x-tokdash-token": "nope"})) is not None
+
+
+def test_serve_write_needs_tailscale_to_vouch_for_a_user():
+    # No identity header: Funnel traffic, a tagged device, or anything that did not
+    # come through Serve as a signed-in user.
+    for login in (None, "", "   "):
+        assert _deny("PUT", _tok(**{"tailscale-user-login": login})) is not None, repr(login)
+
+
+def test_funnel_request_is_never_local():
+    # Funnel serves the public internet under the same *.ts.net name.
+    assert _deny("PUT", _tok(**{"tailscale-funnel-request": "?1"})) is not None
+
+
+def test_serve_origin_must_be_the_page_itself():
+    for origin in (
+        "https://macbook.tail76535.ts.net",   # another machine's dashboard, same tailnet
+        "https://wsl.tail99999.ts.net",       # another tailnet
+        "http://wsl.tail76535.ts.net",        # wrong scheme
+        "https://wsl.tail76535.ts.net:8443",  # another Serve port on the same machine
+        "http://127.0.0.1:55423",             # the loopback page is a different origin
+        "https://evil.example",
+    ):
+        assert _deny("PUT", _tok(origin=origin)) is not None, origin
+    assert _deny("PUT", _tok(origin=None, referer="https://macbook.tail76535.ts.net/x")) is not None
+
+
+def test_serve_host_port_spellings():
+    assert _deny("PUT", _tok(host=SERVE_HOST + ":443")) is None
+    assert _deny("PUT", _tok(host=SERVE_HOST + ":8443", origin=SERVE_ORIGIN + ":8443")) is None
+    assert _deny("PUT", _tok(host=SERVE_HOST + ":8443")) is not None
+    assert _deny("PUT", _tok(host=SERVE_HOST + ":99999")) is not None
+
+
+def test_serve_host_must_be_a_magicdns_machine_name():
+    for host in (
+        "tail76535.ts.net",                     # the tailnet, not a machine
+        "ts.net",
+        "wsl.tail76535.ts.net.evil.example",
+        "evil.example",
+        "wsl_box.tail76535.ts.net",
+        "-wsl.tail76535.ts.net",
+        "wsl..tail76535.ts.net",
+        "owner@wsl.tail76535.ts.net",
+        "wsl.tail76535.ts.net/path",
+        "",
+    ):
+        assert _deny("PUT", _tok(host=host, origin=None)) is not None, host
+
+
+def test_serve_writes_need_a_loopback_bind():
+    # On 0.0.0.0 anyone on the network can send this Host and that header.
+    assert _deny("PUT", _tok(), bind="0.0.0.0") is not None
+
+
+def test_serve_writes_can_be_turned_off(monkeypatch):
+    monkeypatch.setenv("TOKDASH_TAILNET_WRITES", "0")
+    assert _deny("PUT", _tok()) is not None
+    monkeypatch.setenv("TOKDASH_TAILNET_WRITES", "1")
+    assert _deny("PUT", _tok()) is None
+
+
+def test_csrf_token_endpoint_serves_the_serve_page():
+    body = asyncio.run(api.get_csrf_token(_Req(_serve())))
+    assert body["token"] == api._CSRF_TOKEN
+
+
+def test_csrf_token_endpoint_refuses_other_serve_callers():
+    for headers in (
+        _serve(**{"tailscale-user-login": None}),
+        _serve(**{"tailscale-funnel-request": "?1"}),
+        _serve(origin="https://macbook.tail76535.ts.net"),
+    ):
+        with pytest.raises(api.HTTPException) as exc:
+            asyncio.run(api.get_csrf_token(_Req(headers)))
+        assert exc.value.status_code == 403, headers
+    api.app.state.bind = "0.0.0.0"
+    with pytest.raises(api.HTTPException) as exc:
+        asyncio.run(api.get_csrf_token(_Req(_serve())))
+    assert exc.value.status_code == 403
+
+
+def test_same_tailnet_cors_does_not_open_writes_even_for_a_signed_in_user():
+    # The read-only CORS grant between machines on one tailnet must not become a
+    # write grant now that Serve pages can write to their own daemon.
+    assert _asgi_status(
+        "POST",
+        "/api/quota/consent",
+        {
+            "host": "macbook.tail76535.ts.net",
+            "origin": SERVE_ORIGIN,
+            "tailscale-user-login": "owner@example.com",
+            "content-type": "application/json",
+            "x-tokdash-token": api._CSRF_TOKEN,
+        },
+    ) == 403
+
+
+def test_serve_write_is_admitted_through_asgi(monkeypatch):
+    monkeypatch.setenv("TOKDASH_WARM_ON_START", "0")
+    monkeypatch.delenv("TOKDASH_UPDATE_CHECK", raising=False)
+    from tokdash.onboard import updatecheck
+
+    assert _asgi_status(
+        "POST", "/api/update-check/consent", {**_tok(), "content-type": "application/json"},
+    ) == 200
+    assert updatecheck.is_enabled() is True

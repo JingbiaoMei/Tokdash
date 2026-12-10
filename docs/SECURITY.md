@@ -182,7 +182,11 @@ loopback bind, and the token matters most on a wide one. A signed-in Serve user 
 like any other browser and keeps the write access described above.
 
 **The gap, and the switch that closes it.** A proxy that rewrites `Host` to a loopback address
-and sends no forwarding header cannot be told apart from a local client. Set
+and sends no forwarding header cannot be told apart from a local client. Neither can a plain
+TCP forwarder running on this machine that connects to the bind address or to loopback
+(`socat`, `netsh interface portproxy` into WSL through `localhost`, Tailscale in
+userspace-networking mode routing to this machine's own LAN address): it relays the client's
+`Host` unchanged, and the client chooses that header, so it can claim a loopback one. Set
 `TOKDASH_ACCESS_TOKEN_LOOPBACK=require` for such a setup: then nothing is exempt, and local
 tools (the TUI, the statusline, scripts) must send the token too. In that mode
 `tokdash setup`, `doctor` and `update`, and the dashboard updater, cannot authenticate their

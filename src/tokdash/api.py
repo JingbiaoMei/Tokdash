@@ -1142,7 +1142,9 @@ def _request_is_loopback_write(request: Request) -> bool:
 # uvicorn also turns into the peer address), and a DNS-rebinding page carries its own
 # Host. What stays exempt is a local process, an `ssh -L` forward, and Windows'
 # localhost forwarding into WSL. A proxy that rewrites Host to loopback and sends no
-# forwarding header cannot be told apart from a local client, which is what
+# forwarding header cannot be told apart from a local client, and neither can a plain
+# TCP forwarder on this machine (socat, netsh portproxy, a userspace-mode subnet
+# router), which relays a Host the client chose. That is what
 # TOKDASH_ACCESS_TOKEN_LOOPBACK=require is for: then nothing is exempt.
 #
 # The token authenticates READS. It is never consulted by the write gate, the write

@@ -427,7 +427,9 @@ an `ssh -L` forward, Windows' localhost forwarding into WSL), or a local tool co
 the bind's own LAN address. A request relayed by a proxy (it carries `X-Forwarded-For` or a
 similar header, or keeps an external `Host`, as every proxy recipe here does, and as Tailscale
 Serve does) is not, so it needs the token. A same-host proxy that rewrites `Host` to
-`127.0.0.1` and adds no forwarding header looks exactly like a local client; for that setup
+`127.0.0.1` and adds no forwarding header looks exactly like a local client, and so does a
+plain TCP forwarder on this machine (`socat`, `netsh interface portproxy` into WSL through
+`localhost`), because it passes on whatever `Host` the client sends. For either setup
 set `TOKDASH_ACCESS_TOKEN_LOOPBACK=require`, which asks every client for the token, local
 tools included. In that mode `tokdash setup`, `doctor` and `update` cannot verify the service
 over HTTP (they report it as not answering, or an update as failed, although it runs), so

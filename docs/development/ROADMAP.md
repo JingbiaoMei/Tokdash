@@ -1,106 +1,104 @@
 # Tokdash Roadmap / Notes
 
-_Last updated: 2026-08-10_
+_Last updated: 2026-12-10_
 
-## History retention / durable usage store
-Tokdash now keeps a local SQLite usage index at `~/.tokdash/usage.sqlite3` by default. Durable
-mode keeps rows that were already indexed when a source file later disappears, but it cannot
-recover logs deleted before Tokdash indexed them. Client retention settings therefore still
-matter — notably for **Claude Code** and **Gemini CLI** (30-day default cleanup). The full
-per-client survey and one-line retention fixes live in
-[`docs/reference/HISTORY_RETENTION.md`](../reference/HISTORY_RETENTION.md). The separate
-snapshot-store design remains parked in [`docs/SNAPSHOTS_PLAN.md`](SNAPSHOTS_PLAN.md) for a
-future need such as non-disable-able client cleanup or multi-machine history sync.
+Status key: ✅ shipped · 🚧 in progress · ⏳ planned, not started · 💤 parked
 
 ## Goals
-- **Easy install**: `pip install tokdash` (no Docker on the roadmap for now).
-- **Easy run**: `tokdash serve` to start the local dashboard.
+- **Easy install**: `pipx install tokdash` + `tokdash setup` (no Docker on the roadmap for now).
+- **Easy run**: `tokdash serve` for the dashboard, `tokdash tui` for the terminal.
 - **Accurate accounting**: only emit usage when clients provide **explicit** token fields.
 - **Safe defaults**: bind to localhost by default; no surprise LAN exposure.
 
-## Current state (today)
+## Open work at a glance
+
+| Item | Status | Tracking |
+|---|---|---|
+| Companion: tell "Tokdash not running" apart from other connection failures | 🚧 | discussion #231 |
+| Companion: update the connected backend from inside the app | 🚧 | #236 |
+| Companion: self-update for direct-download installs (Store installs stay Store-managed) | 🚧 | #236 |
+| Companion: one-line shell / PowerShell install | 🚧 | #236 |
+| Companion: macOS Developer ID signing + notarization, Windows Authenticode | ⏳ | [`companion/docs/RELEASE.md`](../../companion/docs/RELEASE.md) |
+| Standalone binary install; `tokdash update` and dashboard updates for pipx and binary installs; dashboard updates on macOS/Windows | ⏳ | #235 |
+| Work-habit analytics: session shape, context-window use, cache reuse | 🚧 | #97 |
+| Budget tracking with burn-rate forecast | ⏳ | #202 |
+| Per-session efficiency figure in the Session Explorer | ⏳ | #202 |
+| Output speed: p10/p50 distributions | ⏳ | discussion #179 |
+| Pricing: official-provider precedence, provider-aware price resolution | ⏳ | #202 |
+| Amp parser (registered placeholder, returns no rows) | ⏳ | [`SUPPORTED_CLIENTS.md`](../reference/SUPPORTED_CLIENTS.md) |
+| Goose and Roo Code usage | 🚧 | PR #241 (supersedes draft #103) |
+| GitHub Copilot CLI in the Sessions tab | ⏳ | promised in the 0.3.0 changelog |
+| Xiaomi MiMo plan quota | ⏳ | [Quota tab](#quota-tab--additional-providers) |
+| Opt-in access token for non-loopback binds | 🚧 | [Open questions](#open-questions) |
+| Deprecate `python3 main.py` | 🚧 | [Packaging](#packaging-pip) step 5 |
+| README GIF of refresh + scrolling | 🚧 | [README / polish](#readme--polish) |
+| Audit static assets for unused files | 🚧 | [Cleanup](#cleanup-candidates) |
+| Reuse the session-detail Chart.js instances | ⏳ | [Performance](#performance) |
+
+## History retention / durable usage store
+Tokdash keeps a local SQLite usage index at `~/.tokdash/usage.sqlite3` by default. Durable mode
+keeps rows that were already indexed when a source file later disappears, but it cannot recover
+logs deleted before Tokdash indexed them. Client retention settings therefore still matter —
+notably for **Claude Code** and **Gemini CLI** (30-day default cleanup). The per-client survey
+and one-line retention fixes live in
+[`docs/reference/HISTORY_RETENTION.md`](../reference/HISTORY_RETENTION.md).
+
+💤 The separate snapshot-store design is parked for a future need such as non-disable-able
+client cleanup or multi-machine history sync. Its document was removed from the tree in v0.6.0;
+read it with `git show 719efb7:docs/SNAPSHOTS_PLAN.md`.
+
+## Current state
+- Sources: see [`docs/reference/SUPPORTED_CLIENTS.md`](../reference/SUPPORTED_CLIENTS.md), the
+  authority for what is read and how. Amp is the only registered placeholder.
+- Sessions tab: covers most sources. Not yet: Gemini CLI, GitHub Copilot CLI, Zed, Crush,
+  Devin CLI, Muse Code, Freebuff and Amp. Only the Copilot CLI drill-down was promised; the
+  others are documented as "No Sessions tab" with no commitment.
 - ✅ Dashboard and native companions support a persisted multi-server registry. Usage,
   sessions, stats, and companion hero totals combine reachable selections; quota remains
   grouped by server. The HTTP API remains one-server-per-machine.
-- FastAPI backend in:
-  - `src/tokdash/api.py` (routes/app; serves `src/tokdash/static/index.html` + `/api/*`)
-  - `src/tokdash/compute.py` (aggregation/merging logic)
-- Local parsers in `src/tokdash/sources/coding_tools.py`:
-  - ✅ OpenCode
-  - ✅ Mimo / Mimocode
-  - ✅ Codex
-  - ✅ Claude Code
-  - ✅ Gemini CLI
-  - ✅ Antigravity CLI (token usage; Session Explorer drill-down is future work)
-  - ✅ Kimi CLI
-  - ✅ Grok Build (per-inference token split and model-attributed cost)
-  - ✅ Pi
-  - ✅ GitHub Copilot CLI
-  - ✅ Hermes
-  - 🟡 Amp (placeholder)
-- OpenClaw parser in `src/tokdash/sources/openclaw.py` (reads `~/.openclaw/agents/*/sessions`).
-- Local pricing DB: `src/tokdash/pricing_db.json`.
+- Module layout and data flow: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
-## Packaging plan (pip)
-_Target UX:_
-- `pip install tokdash`
-- `tokdash serve` → open `http://127.0.0.1:55423`
-
-_Phased approach:_
-1. ✅ Add `pyproject.toml` and a `src/tokdash/` package layout.
-2. ✅ Moved backend + parsers into `src/tokdash/` and removed `sys.path` hacks.
-3. ✅ Bundle `static/` + `pricing_db.json` as package data (setuptools package-data).
-4. ✅ Added a small CLI (`tokdash`) with subcommands:
-   - `tokdash serve` (host/port/CORS/cache-ttl flags; env vars still supported)
-   - `tokdash export --json` (one-shot terminal output)
-5. Keep `python3 main.py` as a compatibility entrypoint temporarily (then deprecate).
-6. ✅ Added GitHub Actions Trusted Publishing (OIDC) to publish to PyPI on version tags.
+## Packaging (pip)
+1. ✅ `pyproject.toml` and a `src/tokdash/` package layout.
+2. ✅ Backend + parsers under `src/tokdash/`, no `sys.path` hacks.
+3. ✅ `static/` + `pricing_db.json` bundled as package data.
+4. ✅ `tokdash` CLI (`serve`, `export --json`, `tui`, `report`, `setup`, `doctor`, `update`, …).
+5. 🚧 `python3 main.py` is a compatibility entrypoint: deprecate it (notice pointing at the
+   replacement), then remove it in a later release.
+6. ✅ GitHub Actions Trusted Publishing (OIDC) to PyPI on version tags.
+7. ⏳ Standalone binary install that needs no Python, sharing `tokdash update` and the
+   dashboard update lifecycle with pipx installs (#235). `tokdash setup --runtime binary` is
+   reserved and currently refuses.
 
 ## Serving / background process
-✅ We **document** background options but do not auto-install services. See `docs/guides/agents/systemd/BACKGROUND_RUN.md`.
+✅ `tokdash setup` installs and manages a user service (systemd on Linux/WSL2, launchd on
+macOS) and `tokdash doctor` / `tokdash uninstall` maintain it — see
+[`docs/guides/ONBOARDING.md`](../guides/ONBOARDING.md). Hand-written services keep working; the
+templates remain under `docs/guides/agents/systemd/`. Native Windows support is experimental
+([`WINDOWS_SUPPORT_PLAN.md`](technical-notes/WINDOWS_SUPPORT_PLAN.md)).
 
-- **Linux (recommended):** systemd *user* service template.
-- **macOS:** launchd plist template.
-- **Cross-platform fallbacks:** `tmux`, `nohup`, `screen`.
-- Templates:
-  - `docs/guides/agents/systemd/templates/tokdash.service`
-  - `docs/guides/agents/systemd/templates/com.tokdash.tokdash.plist`
+## Terminal mode (interactive TUI) — ✅ shipped
+`tokdash tui`, Textual-based and part of the core install (Textual 8.x). Tabs: Overview,
+Sessions, Stats, Report, Speed, Quota and Pricing. Spec: [`tui-spec.md`](tui-spec.md).
 
-## Terminal mode (interactive TUI)
-Decision: build a **full interactive** terminal UI (like `nvitop`/`nvtop`), as an optional extra.
+## Companion status apps
+✅ Native menu-bar (macOS, SwiftUI) and notification-area (Windows, WPF; also in the Microsoft
+Store) clients under [`companion/`](../../companion/README.md). They read the Tokdash HTTP API
+only; they never parse logs, price usage or scan credentials. This replaced the earlier
+script-template / `pystray` plan.
 
-- Command: `tokdash tui`
-- Dependency: `tokdash[tui]` (keep core install minimal)
-- Implementation: `textual`-based (interactive tables, keybindings, live refresh)
-- v1 scope:
-  - Period selector (today/week/month/N days)
-  - Views: Overview / Tools / Models
-  - Search + sort + drilldown (tool → model)
-  - Auto-refresh toggle + manual refresh
-  - Export current view to JSON (file/stdout)
-- Non-goals (v1): charts/3D views; keep it fast and table-first
+Open:
+- 🚧 Distinct connection states instead of one generic "offline" (discussion #231).
+- 🚧 Update the connected backend in-app, reusing the dashboard's update API, authorization and
+  job journal; the companion contract stays read-only until the user starts an update (#236).
+- 🚧 Self-update for direct-download installs with a verified, rollback-safe swap; Store installs
+  remain Store-managed; update checks are opt-in (#236).
+- 🚧 One-line shell / PowerShell install, including companion-only installs for a remote
+  backend (#236).
+- ⏳ Signed releases: macOS Developer ID + notarization, Windows Authenticode.
 
-## Companion status app (planned)
-Goal: at-a-glance usage/quota outside the browser tab. Phased to keep the core package at its
-current 3 runtime dependencies; note the dashboard is already an installable PWA (manifest +
-service worker), which covers the "standalone app window" want with zero code.
-
-- **Tier 1 — script templates (zero new deps, ship first):** menu-bar/tray *plugins* under
-  `docs/examples/`, same pattern as the statusline templates. Candidates: xbar/SwiftBar plugin
-  (macOS menu bar), a small PowerShell tray script (Windows — also covers WSL2 servers via
-  localhost forwarding), Waybar/i3status snippet (Linux). Each polls the local API read-only and
-  renders e.g. `12.3M ($4.56) today` plus the nearest quota reset; fails silently when Tokdash
-  isn't running.
-- **Tier 2 — `tokdash[tray]` optional extra (demand-gated):** a real cross-platform tray icon via
-  `pystray` (+`Pillow` for icon rendering) as an optional extra, mirroring the `tokdash[tui]`
-  plan. Menu: open dashboard, today's totals, quota bars, quit. Caveats to respect: needs a GUI
-  session (headless/WSL servers should use the Tier 1 Windows-side script instead), and Linux
-  tray support is fragmented (appindicator vs legacy X tray).
-- Non-goals: an Electron/Tauri desktop app (heavy, separate release train; the PWA already
-  provides an app window).
-
-## Dashboard update notice — ✅ shipped
-Opt-in update badge in the dashboard header backed by the existing `§14` update-check endpoints
+## Dashboard updates — ✅ shipped
+Opt-in update badge in the dashboard header backed by the `§14` update-check endpoints
 (`/api/version`, `GET /api/update-check`, `POST /api/update-check/consent`). Constraint that
 must hold for any future change: no network check without consent (§14).
 
@@ -116,31 +114,44 @@ untracked local design archive (`docs/local/`, gitignored by convention — it i
 any clone can follow); user-facing: `docs/guides/ONBOARDING.md` ("Dashboard updates");
 threat model: `docs/SECURITY.md`.
 
+⏳ Click-to-update covers pipx/managed-venv installs on Linux with systemd. macOS and Windows
+service adapters, and binary installs, are part of #235.
+
 ## Client / IDE support
 Principle: **no inference**. Only emit entries when numeric token fields exist.
 
-- Cursor:
-  - Not supported right now.
-  - Current best-known approach requires copying a browser session cookie/token (unsafe) and calling unofficial Cursor web APIs (unstable).
-  - We will revisit only if Cursor exposes a safer official mechanism or reliable local artifacts with explicit token fields.
-- VS Code extensions (Continue/Cline/Roo/Windsurf/Amazon Q):
-  - Probe VS Code storage dirs for explicit token fields (JSON/SQLite).
+- ⏳ **Amp**: parser placeholder until there are stable local fixtures with explicit token fields.
+- 🚧 **Goose** and **Roo Code**: PR #241. Roo Code shares Cline's `taskHistory` lineage.
+- ✅ VS Code-family extensions: Cline and Kilo Code. Continue, Windsurf and Amazon Q remain
+  unprobed candidates.
+- **Cursor**: not supported. The only known approach copies a browser session cookie (unsafe)
+  and calls unofficial web APIs (unstable). Revisit only if Cursor exposes a safer official
+  mechanism or local artifacts with explicit token fields.
+- **Trae**: declined. Its only per-call token record sits in an encrypted store, so a reader
+  would have to ship key extraction.
+- 💤 **OpenHands**: no local token persistence for local conversations; revisit if it persists a
+  usage or metrics file.
 
 ## Quota tab — additional providers
 The Quota tab tracks Codex, Claude Code, Antigravity, MiniMax, Kimi Code, SuperGrok/Grok
 Build, Z.ai Coding Plan, OpenCode Go, and Command Code (separate local-credential-read consent, per-provider network consent, and local sources). Same principles for every addition: read only disclosed allowlisted credential stores, call only that provider's own quota/usage endpoint, never refresh or write tokens, and never scan logs for secrets. Candidates, pending research into each provider's quota surface:
 
-- **Xiaomi MiMo plans** — MiMo CLI/API subscription quota.
+- ⏳ **Xiaomi MiMo plans** — MiMo CLI/API subscription quota.
 
 Each addition needs: (1) a local credential seam (like `clientpaths` resolvers), (2) a probed +
 fixture-frozen response shape, (3) a consent key, and (4) a provider card/series in the tab.
 
+## Analytics and insights
+- ✅ Output speed: model/hour comparisons, session timelines and Explorer summaries (#214).
+- 🚧 Work-habit analytics: turns and duration per session, context-window use where the window
+  is known, cache reuse by harness/model, and a few rule-based observations (#97).
+- ⏳ Budget tracking: daily/monthly limits with a burn-rate forecast, as an Overview card (#202).
+- ⏳ Per-session efficiency figure as a Session Explorer column (#202).
+- ⏳ Output speed p10/p50 distributions (deferred from #214; discussion #179).
+
 ## README / polish
-- ✅ Add a clear “Supported clients” matrix (implemented vs placeholder).
-- ✅ Create a Tokdash logo and set the dashboard favicon to it.
-- ✅ Add supported-client logos/badges and a security note (LAN binding + CORS).
-- ✅ Add screenshots in `docs/assets/` (Overview, Sessions, Stats, and Quota).
-- Optional: add a short GIF of refresh + scrolling.
+- ✅ "Supported clients" matrix, logo and favicon, client badges, security note, screenshots.
+- 🚧 A short GIF of refresh + scrolling.
 
 ## Performance
 Symptom: browser becomes less responsive while refreshing/scrolling.
@@ -152,17 +163,24 @@ Shipped:
 - ✅ Prevent overlapping dashboard refreshes.
 
 Remaining:
-- Reuse the session-detail Chart.js instances; chart animations are already disabled.
+- ⏳ Reuse the session-detail Chart.js instances; each open still destroys and recreates them
+  (chart animations are already disabled).
 
 ## Pricing DB updates
-- Keep `src/tokdash/pricing_db.json` open-source.
-- Add a periodic pricing updater/scraper (in a separate private repo) to scrape OpenAI/OpenRouter/etc and regenerate `pricing_db.json` (bump `version` + `lastUpdated`), then open a PR here.
-  - Keep schema/validator tests in the updater repo; Tokdash only consumes the generated JSON.
+- ✅ `src/tokdash/pricing_db.json` stays open-source and is generated by the public companion
+  repo [tokdash-pricing-updater](https://github.com/JingbiaoMei/tokdash-pricing-updater). It
+  runs on GitHub Actions every Tuesday and Friday and opens additions-only PRs here (new models);
+  repricing and removals stay manual, and the bot never merges.
+- ⏳ Source precedence: the generator takes the higher of OpenRouter and official prices per
+  field; consistent official-provider precedence is follow-up work (#202).
+- ⏳ Provider-aware price resolution at runtime, for open models served by several providers
+  (#202).
 
 ## Cleanup candidates
-- Audit static assets for unused files.
-- Delete local `__pycache__/` directories (already gitignored).
+- 🚧 Audit static assets for unused files.
 - Keep `requirements-dev.txt` (optional) as a pinned convenience file for contributors.
 
 ## Open questions
-- If we allow `0.0.0.0`, do we want an auth token / basic auth option?
+- ~~If we allow `0.0.0.0`, do we want an auth token / basic auth option?~~ Yes, as an opt-in
+  (🚧): a shared access token that non-loopback clients must present for reads. It grants
+  reads only; write endpoints keep their existing loopback/tailnet and pairing rules.

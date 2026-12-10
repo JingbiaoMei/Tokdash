@@ -2579,8 +2579,10 @@ struct CompanionSettings: Codable {
     var lowQuotaNotifications: Bool = false
     var thresholds: QuotaThresholds = .defaults
     var language: AppLanguage = .system
-    /// On by default - the Settings checkbox is the opt-out, not an opt-in.
-    var automaticUpdateChecks: Bool = true
+    /// Automatic update checks are opt-in: the companion contacts no third party until the
+    /// user turns this on (or clicks Check now, which is a one-off). Persisted under its own
+    /// key - see `CodingKeys` - so 1.1.0's default-on value is not read as consent.
+    var automaticUpdateChecks: Bool = false
     /// Last check ATTEMPT (success or failure) - the 24h throttle reads this.
     var lastUpdateCheckAt: Date? = nil
     /// Last version found newer than this build, and its validated release page. Persisted
@@ -2605,7 +2607,10 @@ struct CompanionSettings: Codable {
         case lowQuotaNotifications
         case thresholds
         case language
-        case automaticUpdateChecks
+        // 1.1.0 defaulted "automaticUpdateChecks" to true and wrote it for everyone, so a
+        // persisted true there records a default, not a choice. The opt-in lives under a
+        // new key and the old one is ignored: nobody is opted in without asking.
+        case automaticUpdateChecks = "updateCheckConsent"
         case lastUpdateCheckAt
         case availableUpdateVersion
         case availableUpdateURL
@@ -2621,7 +2626,7 @@ struct CompanionSettings: Codable {
         lowQuotaNotifications: Bool = false,
         thresholds: QuotaThresholds = .defaults,
         language: AppLanguage = .system,
-        automaticUpdateChecks: Bool = true,
+        automaticUpdateChecks: Bool = false,
         lastUpdateCheckAt: Date? = nil,
         availableUpdateVersion: String? = nil,
         availableUpdateURL: String? = nil,
@@ -2662,7 +2667,7 @@ struct CompanionSettings: Codable {
         lowQuotaNotifications = try values.decodeIfPresent(Bool.self, forKey: .lowQuotaNotifications) ?? false
         thresholds = try values.decodeIfPresent(QuotaThresholds.self, forKey: .thresholds) ?? .defaults
         language = try values.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .system
-        automaticUpdateChecks = try values.decodeIfPresent(Bool.self, forKey: .automaticUpdateChecks) ?? true
+        automaticUpdateChecks = try values.decodeIfPresent(Bool.self, forKey: .automaticUpdateChecks) ?? false
         lastUpdateCheckAt = try values.decodeIfPresent(Date.self, forKey: .lastUpdateCheckAt)
         availableUpdateVersion = try values.decodeIfPresent(String.self, forKey: .availableUpdateVersion)
         availableUpdateURL = try values.decodeIfPresent(String.self, forKey: .availableUpdateURL)

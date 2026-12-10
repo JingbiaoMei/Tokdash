@@ -350,9 +350,10 @@ final class UpdateCheckerTests: XCTestCase {
 
     // MARK: - Settings migration
 
-    func testSettingsFromBeforeUpdateCheckingDecodeWithTheFeatureOn() throws {
+    func testSettingsFromBeforeUpdateCheckingDecodeWithTheFeatureOff() throws {
         // A v0.1.4 settings file has none of the update fields. Decoding must preserve every
-        // existing preference; absent update fields take the shipped default, which is ON.
+        // existing preference; absent update fields take the shipped default, which is OFF:
+        // automatic checks contact GitHub, so they need the user's opt-in.
         let data = Data("""
         {
           "baseURL": "https://wsl.example.test/tokdash",
@@ -366,7 +367,7 @@ final class UpdateCheckerTests: XCTestCase {
         XCTAssertEqual(settings.baseURL, "https://wsl.example.test/tokdash")
         XCTAssertTrue(settings.lowQuotaNotifications)
         XCTAssertEqual(settings.language, .zhHans)
-        XCTAssertTrue(settings.automaticUpdateChecks)
+        XCTAssertFalse(settings.automaticUpdateChecks)
         XCTAssertNil(settings.lastUpdateCheckAt)
         XCTAssertNil(settings.availableUpdateVersion)
         XCTAssertNil(settings.skippedUpdateVersion)
@@ -374,6 +375,6 @@ final class UpdateCheckerTests: XCTestCase {
         // Round-trips without losing anything.
         let again = try JSONDecoder().decode(CompanionSettings.self, from: JSONEncoder().encode(settings))
         XCTAssertEqual(again.baseURL, settings.baseURL)
-        XCTAssertTrue(again.automaticUpdateChecks)
+        XCTAssertFalse(again.automaticUpdateChecks)
     }
 }

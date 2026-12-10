@@ -500,7 +500,8 @@ public class UpdateCheckerTests
     public void Settings_From_Before_Update_Checking_Decode_With_The_Feature_Off()
     {
         // A v0.1.4 settings file has none of the update fields. Decoding must preserve every
-        // existing preference; absent update fields take the shipped default, which is ON.
+        // existing preference; absent update fields take the shipped default, which is OFF:
+        // automatic checks contact GitHub, so they need the user's opt-in.
         const string json = """
         {
           "BaseURL": "https://wsl.example.test/tokdash",
@@ -514,7 +515,7 @@ public class UpdateCheckerTests
         Assert.AreEqual("https://wsl.example.test/tokdash", settings.BaseURL);
         Assert.IsTrue(settings.LowQuotaNotifications);
         Assert.AreEqual(AppLanguage.ZhHans, settings.Language);
-        Assert.IsTrue(settings.AutomaticUpdateChecks);
+        Assert.IsFalse(settings.AutomaticUpdateChecks);
         Assert.IsNull(settings.LastUpdateCheckAt);
         Assert.IsNull(settings.AvailableUpdateVersion);
         Assert.IsNull(settings.SkippedUpdateVersion);
@@ -522,7 +523,7 @@ public class UpdateCheckerTests
         // Round-trips without losing anything.
         var again = JsonSerializer.Deserialize<CompanionSettings>(JsonSerializer.Serialize(settings))!;
         Assert.AreEqual(settings.BaseURL, again.BaseURL);
-        Assert.IsTrue(again.AutomaticUpdateChecks);
+        Assert.IsFalse(again.AutomaticUpdateChecks);
     }
 
     [TestMethod]

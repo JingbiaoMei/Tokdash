@@ -104,7 +104,7 @@ Run a checkout against its own data directory so it never migrates the installed
 service's database:
 
 ```bash
-TOKDASH_DATA_DIR=output/dev-data PYTHONPATH=src python3 main.py
+TOKDASH_DATA_DIR=output/dev-data PYTHONPATH=src python3 -m tokdash serve
 ```
 
 - `TOKDASH_USAGE_DB` (default: `1`) — set to `0`, `false`, `no`, or `off` to disable the persistent usage DB

@@ -8,7 +8,7 @@
 # Why this exists rather than typing it out each time:
 #
 # * The command is `python3 -m tokdash tui`, NOT `python main.py tui` -- main.py
-#   is the legacy entry point and forces `serve`.
+#   is the deprecated entry point and forces `serve`.
 #
 # * TOKDASH_DATA_DIR is mandatory. Without it the checkout opens the live
 #   ~/.tokdash usage database and can migrate it to a schema the installed

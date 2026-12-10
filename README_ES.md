@@ -117,6 +117,12 @@ ventanas de **Quota** por proveedor con cuentas atrás de reinicio, y una
 pestaña **Servers** que combina y compara varias máquinas.
 Haz clic en cualquier captura para abrir la [demo en vivo](https://tokdash.github.io/demo/).
 
+<p align="center">
+  <a href="https://tokdash.github.io/demo/">
+    <img src="https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/docs/assets/demo-refresh-en-light.gif" alt="Overview de Tokdash: clic en Refresh y desplazamiento hasta el desglose por herramienta - haz clic para la demo en vivo" width="940" />
+  </a>
+</p>
+
 <table>
   <tr>
     <td align="center">

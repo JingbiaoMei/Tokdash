@@ -43,6 +43,7 @@ Host/Origin allowlist + per-session token); see [`docs/SECURITY.md`](../SECURITY
 | `GET` | `/api/sessions` | List sessions for a given tool |
 | `GET` | `/api/session` | Detailed turns for a single session |
 | `GET` | `/api/active-time` | Estimated active time across every session tool |
+| `GET` | `/api/habits` | Session habits for the Report: session shape, context-window use, cache reuse |
 | `GET` | `/api/output-speed` | Measured model throughput (per stream and combined), its trend over time, and within-model hour-of-day comparison |
 | `POST` | `/api/session-speeds` | Cache-only, selected-range speed summaries for up to 50 sessions |
 | `GET` | `/api/session-speed` | One session's response timeline and model-specific aggregates |
@@ -1155,6 +1156,135 @@ response cache makes that a per-window cost rather than a per-request one.
   "active_time_method": "capped-inter-event-gap",
   "include_review_sessions": false,
   "timestamp": "2026-08-14T14:31:05.412000"
+}
+```
+
+---
+
+## `GET /api/habits`
+
+Session habits for the Report tab's **Session habits** panel ([issue #97](https://github.com/JingbiaoMei/Tokdash/issues/97)):
+how sessions are shaped, how close their prompts ran to a context window the harness
+recorded, and how much of each harness's prompt came from cache, plus a few observations
+from fixed thresholds. Everything is computed locally from the session records the
+Sessions tab and `/api/active-time` already read; nothing new is collected and nothing
+leaves the machine.
+
+The route is separate from `/api/active-time` so the Overview never pays for it. The Report
+asks for it last, once its own `/api/insights` and `/api/active-time` requests have answered
+for the same window. It is not warmed at startup.
+
+**Query parameters**
+
+| Name | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `period` | string | no | `"today"` | See [Period parameter](#period-parameter) |
+| `date_from` | string | no | – | Start date (`YYYY-MM-DD`) |
+| `date_to` | string | no | – | End date (`YYYY-MM-DD`) |
+| `include_review_sessions` | boolean | no | server default | Include Codex review / auto-permission sessions. The Report sends `true`, as it does for `/api/active-time`, so both count the same sessions |
+| `refresh` | boolean | no | `false` | Bypass the response cache and recompute |
+
+**Response fields**
+
+| Field | Type | Description |
+|---|---|---|
+| `schema_version` | int | `1` |
+| `range` | object | The window actually read; see [the `range` block](#unrecognised-periods-and-the-range-block) |
+| `timezone` | string | Server-local zone the active days are cut in, as on `/api/insights` |
+| `include_review_sessions` | bool | The effective setting applied |
+| `thresholds` | object | Every threshold the observations use: `context_high_share` (0.8), `cache_low_share` (0.5), `cache_min_prompt_tokens` (1,000,000), `max_observations` (4). Defined once in `habits.HABIT_THRESHOLDS`; the dashboard prints these values rather than its own copy |
+| `overall` | object | Session shape across every tool (see below) |
+| `by_tool` | array | The same shape per session tool, with `tool` and `tool_label`, most sessions first |
+| `models` | array | One row per (tool, model) the window's sessions used, most sessions first (see below) |
+| `observations` | array | At most `max_observations` items, context first, then cache (see below) |
+| `unavailable_tools` | array | Session tools that could not be read for this window; the rest still answer |
+| `timestamp` | string | ISO 8601 time the payload was computed |
+
+**Session shape** (`overall` and each `by_tool` row)
+
+| Field | Description |
+|---|---|
+| `session_count` | Sessions with at least one token event in the window. With the same `include_review_sessions`, this equals the matching `session_count` in `/api/active-time` |
+| `active_days` | Local calendar days on which those sessions recorded a token event |
+| `sessions_per_active_day` | `session_count / active_days`, two decimals; `null` with no sessions |
+| `events` | `{median, p75}` of token events (recorded model calls, the Sessions tab's `token_events`) per session; `null` with no sessions |
+| `single_event_sessions` | Sessions with one token event |
+| `active_ms` | `{median, p75}` of per-session active time, the estimate `/api/active-time` uses; `null` with no sessions |
+| `prompt_tokens` | Sum of `tokens_in + tokens_cache` over the window's turns |
+| `cache_read_tokens` | Sum of `tokens_cache` (cache reads) |
+| `cache_share` | `cache_read_tokens / prompt_tokens`, the ratio the Overview's Hit % prints, on each source's own normalised buckets (`tokens_in` already folds cache writes in). `null` when no cache read was recorded at all, rather than `0`: several sources never split cache reads out |
+
+Quantiles use linear interpolation between the two nearest values (numpy's default method).
+
+**Model rows** (`models[]`)
+
+| Field | Description |
+|---|---|
+| `tool`, `tool_label`, `model` | The harness and the model as its turns name it |
+| `sessions` | Sessions in the window with at least one turn on this model |
+| `prompt_tokens`, `cache_read_tokens`, `cache_share` | As above, over this model's turns |
+| `context_window` | The context window the harness recorded beside its usage for this model (the most common one, larger on a tie), or `null` when none was recorded |
+| `context_windows_seen` | How many distinct recorded windows the measured sessions ran at |
+| `measured_sessions` | Sessions with at least one turn carrying a recorded window |
+| `peak_share` | `{median, p75, max}` over measured sessions of the session's largest prompt (`tokens_in + tokens_cache` of one turn) divided by that turn's recorded window, four decimals; `null` when no session was measured |
+| `sessions_over_threshold` | Measured sessions whose `peak_share` reached `context_high_share`; `null` when none was measured |
+
+Only a window the harness itself recorded is used. There is no table of advertised
+context windows, and the pricing database carries none, so a model whose harness records
+no window has no utilisation figure at all rather than one computed against a guessed
+denominator. Today that is **Codex**, whose `token_count` events carry
+`info.model_context_window`. The window rides on each stored Codex session turn as a
+private field (never part of `/api/session` output). The Codex session parser version was
+not bumped for it, so sessions stored by an earlier build gain the window when their rollout
+is next parsed and count as unmeasured until then.
+
+**Observations** (`observations[]`)
+
+| `kind` | Fields | Rule |
+|---|---|---|
+| `context_high` | `tool`, `model`, `sessions`, `measured_sessions`, `threshold` | A (tool, model) row with at least one measured session whose `peak_share` ≥ `context_high_share` |
+| `cache_low` | `tool`, `cache_share`, `prompt_tokens`, `threshold` | A tool with recorded cache reads, at least `cache_min_prompt_tokens` prompt tokens, and `cache_share` < `cache_low_share` |
+
+Context observations sort by `sessions` descending, cache observations by `prompt_tokens`
+descending; ties break on names. A consumer should skip a `kind` it does not know.
+
+**Caching.** Keyed like `/api/active-time`: per window and review setting, stamped with
+the capture day while the window is open, and kept indefinitely once it has closed. The
+response carries `response_cache` (`status`, `served_from_cache`, `age_seconds`) so the
+Report can re-read once when it was served a stale entry.
+
+**Fixture mode.** Under `--dev-fixture dense` the route invents sessions (with the same
+per-tool counts as the fixture's `/api/active-time`) and folds them with the production
+`habits.fold_habits`; real session history is never read.
+
+```jsonc
+{
+  "schema_version": 1,
+  "range": {"period_requested": "today", "period_resolved": "custom", "from": "2026-12-01", "to": "2026-12-10", "days": 10, "recognized": true},
+  "thresholds": {"context_high_share": 0.8, "cache_low_share": 0.5, "cache_min_prompt_tokens": 1000000, "max_observations": 4},
+  "overall": {
+    "session_count": 71, "active_days": 10, "sessions_per_active_day": 7.1,
+    "events": {"median": 21.0, "p75": 39.0}, "single_event_sessions": 6,
+    "active_ms": {"median": 846000, "p75": 2100000},
+    "prompt_tokens": 103708412, "cache_read_tokens": 82690212, "cache_share": 0.7973
+  },
+  "by_tool": [{"tool": "codex", "tool_label": "Codex", "session_count": 19, "...": "..."}],
+  "models": [
+    {"tool": "codex", "tool_label": "Codex", "model": "gpt-5.5", "sessions": 14,
+     "prompt_tokens": 25528012, "cache_read_tokens": 23126405, "cache_share": 0.9059,
+     "context_window": 272000, "context_windows_seen": 1, "measured_sessions": 14,
+     "peak_share": {"median": 0.2341, "p75": 0.3388, "max": 0.8712}, "sessions_over_threshold": 1},
+    {"tool": "claude", "tool_label": "Claude Code", "model": "claude-opus-4-7", "sessions": 23,
+     "prompt_tokens": 19724021, "cache_read_tokens": 18620579, "cache_share": 0.9441,
+     "context_window": null, "context_windows_seen": 0, "measured_sessions": 0,
+     "peak_share": null, "sessions_over_threshold": null}
+  ],
+  "observations": [
+    {"kind": "context_high", "tool": "codex", "model": "gpt-5.5", "sessions": 1, "measured_sessions": 14, "threshold": 0.8},
+    {"kind": "cache_low", "tool": "kimi", "cache_share": 0.3059, "prompt_tokens": 6195877, "threshold": 0.5}
+  ],
+  "unavailable_tools": [],
+  "timestamp": "2026-12-10T12:44:03.118000"
 }
 ```
 

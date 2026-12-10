@@ -53,7 +53,13 @@ def served(monkeypatch):
     # leaves a real thread behind (same guard as test_cli_serve.py).
     monkeypatch.setattr(cli, "_DB_WATCH_THREAD_STARTED", True)
     monkeypatch.setattr(cli, "_QUOTA_POLL_THREAD_STARTED", True)
-    for name in ("TOKDASH_PORT", "TOKDASH_HOST", "TOKDASH_LOG_LEVEL"):
+    for name in (
+        "TOKDASH_PORT",
+        "TOKDASH_HOST",
+        "TOKDASH_LOG_LEVEL",
+        "TOKDASH_ACCESS_TOKEN",
+        "TOKDASH_ACCESS_TOKEN_FILE",
+    ):
         monkeypatch.delenv(name, raising=False)
     # main() puts the checkout's src/ on sys.path; keep that out of later tests.
     monkeypatch.setattr(sys, "path", list(sys.path))
@@ -114,7 +120,10 @@ def test_accepted_forms_serve_once(args, main_py, served, monkeypatch, capsys):
     assert code == 0 and len(served) == 1
     assert "Starting Tokdash" in out
     assert main_py.DEPRECATION_NOTICE not in out
-    assert err == main_py.DEPRECATION_NOTICE + "\n"
+    # The notice opens stderr once; whatever serve() itself warns about (a wildcard
+    # bind with no access token, say) follows it and is compared against
+    # `-m tokdash serve` in test_main_py_matches_module_serve.
+    _split_notice(err, main_py.DEPRECATION_NOTICE)
 
 
 @pytest.mark.parametrize("args", REJECTED)

@@ -1,8 +1,9 @@
 # Tokdash Roadmap / Notes
 
-_Last updated: 2026-12-10_
+_Last updated: 2026-12-11_
 
-Status key: ✅ shipped · 🚧 in progress · ⏳ planned, not started · 💤 parked
+Status key: ✅ shipped (or merged for the next release, as noted) · 🚧 in progress · ⏳ planned,
+not started · 💤 parked
 
 ## Goals
 - **Easy install**: `pipx install tokdash` + `tokdash setup` (no Docker on the roadmap for now).
@@ -14,13 +15,13 @@ Status key: ✅ shipped · 🚧 in progress · ⏳ planned, not started · 💤 
 
 | Item | Status | Tracking |
 |---|---|---|
-| Companion: tell "Tokdash not running" apart from other connection failures | 🚧 | discussion #231, PR #322 |
-| Companion: update the connected backend from inside the app | 🚧 | #236, PR #322 |
-| Companion: self-update for direct-download installs (Store installs stay Store-managed) | 🚧 | #236, PR #323 |
-| Companion: one-line shell / PowerShell install | 🚧 | #236, PR #323 |
+| Companion: tell "Tokdash not running" apart from other connection failures | ✅ | discussion #231, PR #322 (merged; companion 1.2.0) |
+| Companion: update the connected backend from inside the app | ✅ | #236, PR #322 (merged; companion 1.2.0) |
+| Companion: self-update for direct-download installs (Store installs stay Store-managed) | ✅ | #236, PR #323 (merged; companion 1.2.0 needs the update-signing key) |
+| Companion: one-line shell / PowerShell install | ✅ | #236, PR #323 (merged; companion 1.2.0) |
 | Companion: macOS Developer ID signing + notarization, Windows Authenticode | ⏳ | [`companion/docs/RELEASE.md`](../../companion/docs/RELEASE.md) |
 | Standalone binary install; `tokdash update` and dashboard updates for pipx and binary installs; dashboard updates on macOS/Windows | ⏳ | #235 |
-| Work-habit analytics: session shape, context-window use, cache reuse | 🚧 | #97, PR #320 |
+| Work-habit analytics: session shape, context-window use, cache reuse | ✅ | #97, PR #320 (merged; next release) |
 | Work-habit analytics in the TUI Report; context-window use beyond Codex | ⏳ | #97 |
 | Budget tracking with burn-rate forecast | ⏳ | #202 |
 | Per-session efficiency figure in the Session Explorer | ⏳ | #202 |
@@ -30,11 +31,11 @@ Status key: ✅ shipped · 🚧 in progress · ⏳ planned, not started · 💤 
 | Goose and Roo Code usage | 🚧 | PR #241 (supersedes draft #103) |
 | GitHub Copilot CLI in the Sessions tab | ⏳ | promised in the 0.3.0 changelog |
 | Xiaomi MiMo plan quota | ⏳ | [Quota tab](#quota-tab--additional-providers) |
-| Opt-in access token for non-loopback binds | 🚧 | PR #321 |
+| Opt-in access token for non-loopback binds | ✅ | PR #321 (merged; next release) |
 | Access token in the companions and in `setup`/`doctor`/`update` checks | ⏳ | [Open questions](#open-questions) |
-| Deprecate `python3 main.py` | 🚧 | PR #317 |
-| README GIF of refresh + scrolling | 🚧 | PR #319 |
-| Audit static assets for unused files | 🚧 | PR #318 |
+| Deprecate `python3 main.py` (removal in a later release) | ✅ | PR #317 (merged; next release) |
+| README GIF of refresh + scrolling | ✅ | PR #319 |
+| Audit static assets for unused files | ✅ | PR #318 |
 | Reuse the session-detail Chart.js instances | ⏳ | [Performance](#performance) |
 
 ## History retention / durable usage store
@@ -65,8 +66,8 @@ read it with `git show 719efb7:docs/SNAPSHOTS_PLAN.md`.
 2. ✅ Backend + parsers under `src/tokdash/`, no `sys.path` hacks.
 3. ✅ `static/` + `pricing_db.json` bundled as package data.
 4. ✅ `tokdash` CLI (`serve`, `export --json`, `tui`, `report`, `setup`, `doctor`, `update`, …).
-5. 🚧 `python3 main.py` is a compatibility entrypoint: deprecate it (notice pointing at the
-   replacement), then remove it in a later release.
+5. ✅ `python3 main.py` is deprecated: it prints a notice pointing at `python3 -m tokdash serve`
+   and otherwise behaves the same (#317, next release). ⏳ Remove it in a later release.
 6. ✅ GitHub Actions Trusted Publishing (OIDC) to PyPI on version tags.
 7. ⏳ Standalone binary install that needs no Python, sharing `tokdash update` and the
    dashboard update lifecycle with pipx installs (#235). `tokdash setup --runtime binary` is
@@ -89,15 +90,17 @@ Store) clients under [`companion/`](../../companion/README.md). They read the To
 only; they never parse logs, price usage or scan credentials. This replaced the earlier
 script-template / `pystray` plan.
 
-Open:
-- 🚧 Distinct connection states instead of one generic "offline" (discussion #231).
-- 🚧 Update the connected backend in-app, reusing the dashboard's update API, authorization and
+Merged for companion 1.2.0 (#322, #323); the release waits on the update-signing key
+pair and its release secret:
+- ✅ Distinct connection states instead of one generic "offline" (discussion #231).
+- ✅ Update the connected backend in-app, reusing the dashboard's update API, authorization and
   job journal; the companion contract stays read-only until the user starts an update (#236).
-- 🚧 Self-update for direct-download installs with a verified, rollback-safe swap; Store installs
-  remain Store-managed; update checks are opt-in (#236). Shipping it needs the update-signing key
-  pair and its release secret provisioned, then a companion release.
-- 🚧 One-line shell / PowerShell install, including companion-only installs for a remote
+- ✅ Self-update for direct-download installs with a verified, rollback-safe swap; Store installs
+  remain Store-managed; update checks are opt-in (#236).
+- ✅ One-line shell / PowerShell install, including companion-only installs for a remote
   backend (#236).
+
+Open:
 - ⏳ Signed releases: macOS Developer ID + notarization, Windows Authenticode.
 
 ## Dashboard updates — ✅ shipped
@@ -146,7 +149,7 @@ fixture-frozen response shape, (3) a consent key, and (4) a provider card/series
 
 ## Analytics and insights
 - ✅ Output speed: model/hour comparisons, session timelines and Explorer summaries (#214).
-- 🚧 Work-habit analytics: turns and duration per session, context-window use where the window
+- ✅ Work-habit analytics (#320, next release): turns and duration per session, context-window use where the window
   is known, cache reuse by harness/model, and a few rule-based observations (#97).
 - ⏳ Work-habit analytics follow-ups: the same panel in the TUI Report, and context windows for
   harnesses other than Codex where the logs record one (Qoder CLI's run log does; Claude Code
@@ -157,7 +160,7 @@ fixture-frozen response shape, (3) a consent key, and (4) a provider card/series
 
 ## README / polish
 - ✅ "Supported clients" matrix, logo and favicon, client badges, security note, screenshots.
-- 🚧 A short GIF of refresh + scrolling.
+- ✅ A short GIF of refresh + scrolling (#319).
 
 ## Performance
 Symptom: browser becomes less responsive while refreshing/scrolling.
@@ -183,12 +186,14 @@ Remaining:
   (#202).
 
 ## Cleanup candidates
-- 🚧 Audit static assets for unused files.
+- ✅ Audit static assets for unused files (#318): two dead agent icons and six unreferenced
+  demo screenshots removed; `tests/web/test_static_asset_references.py` now fails on any
+  packaged file nothing names, or any named file that is not packaged.
 - Keep `requirements-dev.txt` (optional) as a pinned convenience file for contributors.
 
 ## Open questions
 - ~~If we allow `0.0.0.0`, do we want an auth token / basic auth option?~~ Yes, as an opt-in
-  (🚧): a shared access token that non-loopback clients must present for reads. It grants
+  (✅ #321, next release): a shared access token that non-loopback clients must present for reads. It grants
   reads only; write endpoints keep their existing loopback/tailnet and pairing rules.
   - ⏳ Follow-ups: the native companions cannot present the token yet, and in the
     `TOKDASH_ACCESS_TOKEN_LOOPBACK=require` mode `setup`/`doctor`/`update` cannot authenticate

@@ -14,8 +14,8 @@ from pathlib import Path
 
 import uvicorn
 
-from . import __version__, osinfo
-from .api import app
+from . import __version__, access_auth, osinfo
+from .api import _is_loopback, app
 from .cli_help import COMMAND_VERBS, brief_help
 from .compute import compute_usage
 from .sources.quota.config import POLL_INTERVAL_FLOOR_SECONDS
@@ -122,6 +122,15 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
         "--no-open",
         action="store_true",
         help="Don't automatically open the browser",
+    )
+    access = parser.add_argument_group("access token (serve / tui / report)")
+    access.add_argument(
+        "--access-token-file",
+        default=None,
+        metavar="PATH",
+        help="serve: require the token in this file from clients outside this machine "
+        "(also TOKDASH_ACCESS_TOKEN_FILE / TOKDASH_ACCESS_TOKEN). tui/report: send it to "
+        "the local service. The token is never accepted on the command line itself.",
     )
     dev = parser.add_argument_group("development fixture (serve)")
     dev.add_argument(
@@ -284,6 +293,31 @@ def _open_browser(url: str) -> None:
         pass
 
 
+def _resolve_server_access(token_file: str | None) -> "access_auth.AccessConfig | None":
+    """The access gate's settings, or exit: a token that was asked for and cannot be
+    read must never leave the server running open."""
+    try:
+        return access_auth.server_config(token_file=token_file)
+    except access_auth.AccessTokenError as exc:
+        raise SystemExit(f"tokdash serve: {exc}")
+
+
+def _announce_access(access: "access_auth.AccessConfig | None", host: str, port: int) -> None:
+    if access is not None:
+        who = "every client" if not access.loopback_exempt else "clients outside this machine"
+        print(f"🔒 Access token required from {who} ({access.source})")
+        for warning in access.warnings:
+            print(f"⚠️  {warning}", file=sys.stderr)
+        return
+    if not _is_loopback(host):
+        print(
+            f"⚠️  Bound to {host} with no access token: anyone who can reach port {port} can read "
+            "your usage. Set TOKDASH_ACCESS_TOKEN_FILE or pass --access-token-file "
+            "(docs/guides/REMOTE_ACCESS.md).",
+            file=sys.stderr,
+        )
+
+
 def serve(
     host: str,
     port: int,
@@ -291,13 +325,18 @@ def serve(
     open_browser: bool = True,
     dev_fixture: str | None = None,
     dev_seed: int | None = None,
+    access_token_file: str | None = None,
 ) -> None:
     url_host = "localhost" if host in {"0.0.0.0", "::"} else host
     url = f"http://{url_host}:{port}"
+    access = _resolve_server_access(access_token_file)
     # Tell the app its effective bind/port so the write-protection gate
     # (api._write_guard) can enforce loopback-only mutations and a Host allowlist.
     app.state.bind = host
     app.state.port = port
+    had_access_state = hasattr(app.state, "access_config")
+    previous_access = getattr(app.state, "access_config", None)
+    app.state.access_config = access
     had_fixture_state = hasattr(app.state, "dev_fixture")
     previous_fixture = getattr(app.state, "dev_fixture", "")
     had_fixture_seed_state = hasattr(app.state, "dev_fixture_seed")
@@ -311,6 +350,7 @@ def serve(
     app.state.dev_fixture = dev_fixture or ""
     app.state.dev_fixture_seed = fixture_seed
     print(f"🚀 Starting Tokdash on {url}")
+    _announce_access(access, host, port)
     if dev_fixture:
         print(
             f"🧪 Development fixture: {dev_fixture} · seed {fixture_seed} "
@@ -364,6 +404,10 @@ def serve(
             app.state.dev_fixture_seed = previous_fixture_seed
         else:
             del app.state.dev_fixture_seed
+        if had_access_state:
+            app.state.access_config = previous_access
+        else:
+            del app.state.access_config
 
 
 def export(period: str, pretty: bool, output: str | None, include_quota: bool = False) -> None:
@@ -1050,6 +1094,22 @@ def cli(argv: list[str] | None = None, prog: str = "tokdash") -> int:
     if args.command == "tui" and (args.json or args.output or args.pretty):
         parser.error("--json/--pretty/--output belong to `report`/`export`; `tui` is interactive only")
 
+    if args.access_token_file is not None and args.command not in {"serve", "tui", "report"}:
+        parser.error(f"--access-token-file is only supported by `serve`, `tui` and `report`, not `{args.command}`")
+
+    if args.command in {"tui", "report"}:
+        # The client side of the access gate: what `tui`/`report` send when they ask a
+        # running service instead of computing in-process. Same flag and variables as
+        # the server, so one file serves both. A token that was asked for and cannot be
+        # read is an error, not a silent fall back to sending nothing.
+        try:
+            client_token = access_auth.client_token(token_file=args.access_token_file)
+        except access_auth.AccessTokenError as exc:
+            parser.error(str(exc))
+        from .tui import remote as tui_remote
+
+        tui_remote.set_access_token(client_token)
+
     # Kill the silent all-time fallback at the parse edge for the two new verbs.
     # `export` keeps its historical permissive --period behavior untouched.
     if args.command in {"tui", "report"}:
@@ -1089,6 +1149,7 @@ def cli(argv: list[str] | None = None, prog: str = "tokdash") -> int:
             open_browser=not args.no_open,
             dev_fixture=args.dev_fixture,
             dev_seed=args.dev_seed,
+            access_token_file=args.access_token_file,
         )
         return 0
 

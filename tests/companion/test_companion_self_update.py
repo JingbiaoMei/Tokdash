@@ -75,7 +75,7 @@ def keypair(tmp_path: Path) -> dict:
     pub = tmp_path / "test-only.pub.pem"
     _openssl("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(key))
     _openssl("ec", "-in", str(key), "-pubout", "-out", str(pub))
-    b64 = "".join(line for line in pub.read_text().splitlines() if "-----" not in line)
+    b64 = "".join(line for line in pub.read_text(encoding="utf-8").splitlines() if "-----" not in line)
     return {"key": key, "pub": pub, "b64": b64}
 
 
@@ -91,7 +91,7 @@ def _sign(key: Path, path: Path) -> Path:
 def test_committed_key_copies_are_consistent_and_the_vector_is_not_trusted():
     helper = _load_helper()
     assert helper.check() == []
-    vector = json.loads((COMPANION / "update-signing" / "test-vector.json").read_text())
+    vector = json.loads((COMPANION / "update-signing" / "test-vector.json").read_text(encoding="utf-8"))
     assert helper.normalize_key(vector["public_key_spki_b64"]) not in helper.trusted_keys()
     # Every embedded region exists exactly once and holds only valid P-256 keys.
     for path in helper.EMBEDS:
@@ -101,7 +101,7 @@ def test_committed_key_copies_are_consistent_and_the_vector_is_not_trusted():
 @needs_openssl
 def test_vector_is_a_real_openssl_signature(tmp_path: Path):
     """The fixture the Swift and C# suites verify must be exactly what openssl emits."""
-    vector = json.loads((COMPANION / "update-signing" / "test-vector.json").read_text())
+    vector = json.loads((COMPANION / "update-signing" / "test-vector.json").read_text(encoding="utf-8"))
     message = tmp_path / "message.bin"
     message.write_bytes(base64.b64decode(vector["message_b64"]))
     sig = tmp_path / "message.sig"
@@ -111,7 +111,8 @@ def test_vector_is_a_real_openssl_signature(tmp_path: Path):
     pem.write_text(
         "-----BEGIN PUBLIC KEY-----\n"
         + "\n".join(key[i : i + 64] for i in range(0, len(key), 64))
-        + "\n-----END PUBLIC KEY-----\n"
+        + "\n-----END PUBLIC KEY-----\n",
+        encoding="utf-8",
     )
     _openssl("dgst", "-sha256", "-verify", str(pem), "-signature", str(sig), str(message))
 
@@ -143,14 +144,14 @@ def test_add_embeds_the_key_everywhere_and_check_catches_drift(helper_sandbox, k
     assert helper.check() == []
     for path in helper.EMBEDS:
         assert helper.embedded_keys(path) == [keypair["b64"]]
-        assert keypair["b64"] in path.read_text()
+        assert keypair["b64"] in path.read_text(encoding="utf-8")
     # Adding the same key again is a no-op; the explanatory text survives.
     assert helper.add(keypair["pub"]) == [keypair["b64"]]
-    assert "No key is provisioned yet" in helper.KEYS_FILE.read_text()
+    assert "No key is provisioned yet" in helper.KEYS_FILE.read_text(encoding="utf-8")
 
     # Hand-editing one copy is caught.
     cs = next(p for p in helper.EMBEDS if p.suffix == ".cs")
-    cs.write_text(cs.read_text().replace(keypair["b64"], ""))
+    cs.write_text(cs.read_text(encoding="utf-8").replace(keypair["b64"], ""), encoding="utf-8")
     assert any("SelfUpdate.cs" in problem for problem in helper.check())
     helper.sync()
     assert helper.check() == []
@@ -163,7 +164,7 @@ def test_rendered_installer_regions_stay_valid_shell(helper_sandbox, keypair):
     if BASH is not None and sys.platform != "win32":
         subprocess.run([BASH, "-n", str(sh)], check=True)
     ps1 = next(p for p in helper.EMBEDS if p.suffix == ".ps1")
-    assert f"    '{keypair['b64']}'" in ps1.read_text()
+    assert f"    '{keypair['b64']}'" in ps1.read_text(encoding="utf-8")
 
 
 @needs_openssl
@@ -189,8 +190,8 @@ def _signer_tree(tmp_path: Path, trusted_pub: Path | None) -> Path:
     shutil.copy2(SIGNER, root / "companion" / "scripts" / "sign_update_assets.sh")
     text = "no key\n"
     if trusted_pub is not None:
-        text += trusted_pub.read_text()
-    (root / "companion" / "update-signing" / "public-keys.pem").write_text(text)
+        text += trusted_pub.read_text(encoding="utf-8")
+    (root / "companion" / "update-signing" / "public-keys.pem").write_text(text, encoding="utf-8")
     return root
 
 
@@ -222,7 +223,7 @@ def _assets(tmp_path: Path) -> list[Path]:
 def test_signer_signs_and_verifies_with_the_committed_key(tmp_path: Path, keypair):
     root = _signer_tree(tmp_path, keypair["pub"])
     assets = _assets(tmp_path)
-    result = _run_signer(root, assets, keypair["key"].read_text())
+    result = _run_signer(root, assets, keypair["key"].read_text(encoding="utf-8"))
     assert result.returncode == 0, result.stderr
     for asset in assets:
         sig = asset.with_name(asset.name + ".sig")
@@ -245,11 +246,11 @@ def test_signer_provisioning_states(tmp_path: Path, keypair):
     committed = _signer_tree(tmp_path / "b", keypair["pub"])
     assert _run_signer(committed, assets, None).returncode == 1
     # A secret with nothing trusting it must fail too.
-    assert _run_signer(unprovisioned, assets, keypair["key"].read_text()).returncode == 1
+    assert _run_signer(unprovisioned, assets, keypair["key"].read_text(encoding="utf-8")).returncode == 1
     # A secret that does not match the committed key must fail before signing.
     other = tmp_path / "other.key.pem"
     _openssl("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(other))
-    mismatch = _run_signer(committed, assets, other.read_text())
+    mismatch = _run_signer(committed, assets, other.read_text(encoding="utf-8"))
     assert mismatch.returncode == 1
     assert "not in companion/update-signing/public-keys.pem" in mismatch.stderr
     assert not list(assets[0].parent.glob("*.sig"))
@@ -261,7 +262,7 @@ def test_signer_provisioning_states(tmp_path: Path, keypair):
 def test_release_workflow_signs_only_in_the_protected_publish_job():
     import yaml
 
-    text = WORKFLOW.read_text()
+    text = WORKFLOW.read_text(encoding="utf-8")
     jobs = yaml.safe_load(text)["jobs"]
     holders = [name for name, job in jobs.items() if "COMPANION_UPDATE_SIGNING_KEY" in json.dumps(job)]
     assert holders == ["publish"], "only the environment-protected publish job may see the key"
@@ -309,9 +310,11 @@ def _serve(directory: Path):
         server.server_close()
 
 
-def _write_release(root: Path, version: str, asset_name: str, payload: bytes, key: Path | None, base: str,
-                   extra_releases: list[dict] | None = None) -> None:
-    """Lay out a GitHub-shaped release under root: releases.json + download tree."""
+def _write_release(root: Path, version: str, asset_name: str, payload: bytes, key: Path | None, base: str) -> None:
+    """Publish (or re-publish) one release under root: download tree + releases.json.
+
+    Like GitHub, the list keeps every earlier release; re-publishing a tag replaces it.
+    """
     tag = f"companion-v{version}"
     folder = root / "download" / tag
     folder.mkdir(parents=True, exist_ok=True)
@@ -322,15 +325,18 @@ def _write_release(root: Path, version: str, asset_name: str, payload: bytes, ke
         _sign(key, asset)
         assets.append({"name": asset_name + ".sig", "size": 71})
     digest = hashlib.sha256(payload).hexdigest()
-    (folder / "SHA256SUMS").write_text(f"{digest} *{asset_name}\n")
+    (folder / "SHA256SUMS").write_text(f"{digest} *{asset_name}\n", encoding="utf-8")
     assets.append({"name": "SHA256SUMS", "size": 100})
-    releases = [
-        {"tag_name": "v9.9.9", "draft": False, "assets": []},  # the Python package's line
-        {"tag_name": tag, "draft": False, "prerelease": False, "assets": assets},
-        {"tag_name": "companion-v0.9.0", "draft": False, "assets": []},
-        *(extra_releases or []),
-    ]
-    (root / "releases.json").write_text(json.dumps(releases, indent=2))
+    listing = root / "releases.json"
+    if listing.exists():
+        releases = [r for r in json.loads(listing.read_text(encoding="utf-8")) if r["tag_name"] != tag]
+    else:
+        releases = [
+            {"tag_name": "v9.9.9", "draft": False, "assets": []},  # the Python package's line
+            {"tag_name": "companion-v0.9.0", "draft": False, "assets": []},
+        ]
+    releases.insert(0, {"tag_name": tag, "draft": False, "prerelease": False, "assets": assets})
+    listing.write_text(json.dumps(releases, indent=2), encoding="utf-8")
 
 
 # ----------------------------------------------------------------------------- macOS installer
@@ -396,10 +402,10 @@ def mac_env(tmp_path: Path):
     stubs.mkdir()
     for name, body in STUBS.items():
         path = stubs / name
-        path.write_text(body)
+        path.write_text(body, encoding="utf-8")
         path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     log = tmp_path / "stub.log"
-    log.write_text("")
+    log.write_text("", encoding="utf-8")
     # Only the stubs, openssl, and the base system on PATH: a real `tokdash` or `pipx` from a
     # developer's environment must never be reachable from these runs.
     tools = tmp_path / "tools"
@@ -451,8 +457,8 @@ def test_mac_installer_fresh_install_upgrade_and_uninstall(tmp_path: Path, mac_e
         first = _run_sh(mac_env, "--server", "https://box.tail1234.ts.net/", "--no-launch", extra_env=env)
         assert first.returncode == 0, first.stdout + first.stderr
         app = mac_env["dest"] / "TokdashCompanion.app"
-        assert (app / "Contents" / "Resources" / "version.txt").read_text() == "1.2.0"
-        settings = json.loads(_settings(mac_env["home"]).read_text())
+        assert (app / "Contents" / "Resources" / "version.txt").read_text(encoding="utf-8") == "1.2.0"
+        settings = json.loads(_settings(mac_env["home"]).read_text(encoding="utf-8"))
         assert settings["servers"][0]["baseUrl"] == "https://box.tail1234.ts.net"
         assert settings["servers"][0]["label"] == "box"
         assert settings["servers"][0]["enabled"] is True
@@ -462,17 +468,17 @@ def test_mac_installer_fresh_install_upgrade_and_uninstall(tmp_path: Path, mac_e
 
         # Upgrade: settings are byte-identical afterwards, a new --server is not applied,
         # and the staged swap leaves nothing behind.
-        _settings(mac_env["home"]).write_text(_settings(mac_env["home"]).read_text() + "\n")
+        _settings(mac_env["home"]).write_text(_settings(mac_env["home"]).read_text(encoding="utf-8") + "\n", encoding="utf-8")
         before = _settings(mac_env["home"]).read_bytes()
         _write_release(site, "1.3.0", "Tokdash-Companion-1.3.0-macos-universal-unsigned.dmg", _fake_dmg("1.3.0"), keypair["key"], base)
         second = _run_sh(mac_env, "--server", "https://elsewhere.example", "--no-launch", extra_env=env)
         assert second.returncode == 0, second.stdout + second.stderr
-        assert (app / "Contents" / "Resources" / "version.txt").read_text() == "1.3.0"
+        assert (app / "Contents" / "Resources" / "version.txt").read_text(encoding="utf-8") == "1.3.0"
         assert "(upgrade in place)" in second.stdout
         assert _settings(mac_env["home"]).read_bytes() == before
         assert "Existing settings kept" in second.stdout
         assert sorted(p.name for p in mac_env["dest"].iterdir()) == ["TokdashCompanion.app"]
-        assert any("hdiutil detach" in line for line in mac_env["log"].read_text().splitlines())
+        assert any("hdiutil detach" in line for line in mac_env["log"].read_text(encoding="utf-8").splitlines())
 
         # Uninstall keeps settings unless asked.
         gone = _run_sh(mac_env, "--uninstall", extra_env=env)
@@ -499,7 +505,7 @@ def test_mac_installer_refuses_bad_or_missing_signatures(tmp_path: Path, mac_env
         # An existing install that must survive every refusal below.
         existing = mac_env["dest"] / "TokdashCompanion.app"
         (existing / "Contents").mkdir(parents=True)
-        (existing / "Contents" / "marker").write_text("original")
+        (existing / "Contents" / "marker").write_text("original", encoding="utf-8")
 
         name = "Tokdash-Companion-1.2.0-macos-universal-unsigned.dmg"
         _write_release(site, "1.2.0", name, _fake_dmg("1.2.0"), attacker, base)
@@ -529,7 +535,7 @@ def test_mac_installer_refuses_bad_or_missing_signatures(tmp_path: Path, mac_env
         assert nokey.returncode != 0
         assert "no update-signing key" in nokey.stderr
 
-        assert (existing / "Contents" / "marker").read_text() == "original"
+        assert (existing / "Contents" / "marker").read_text(encoding="utf-8") == "original"
         assert sorted(p.name for p in mac_env["dest"].iterdir()) == ["TokdashCompanion.app"]
 
         # --allow-unverified still insists on a matching SHA256SUMS.
@@ -537,7 +543,7 @@ def test_mac_installer_refuses_bad_or_missing_signatures(tmp_path: Path, mac_env
         weak = _run_sh(mac_env, "--no-launch", "--allow-unverified", extra_env=env)
         assert weak.returncode == 0, weak.stderr
         assert "without a signature check" in weak.stderr
-        (site / "download" / "companion-v1.2.0" / "SHA256SUMS").write_text("0" * 64 + f" *{name}\n")
+        (site / "download" / "companion-v1.2.0" / "SHA256SUMS").write_text("0" * 64 + f" *{name}\n", encoding="utf-8")
         corrupt = _run_sh(mac_env, "--no-launch", "--allow-unverified", extra_env=env)
         assert corrupt.returncode != 0
         assert "does not match SHA256SUMS" in corrupt.stderr
@@ -568,7 +574,7 @@ def test_mac_installer_dry_run_changes_nothing(tmp_path: Path, mac_env: dict, ke
 
 
 def _backend_calls(mac_env: dict) -> list[str]:
-    return [line for line in mac_env["log"].read_text().splitlines() if line.startswith(("pipx ", "tokdash "))]
+    return [line for line in mac_env["log"].read_text(encoding="utf-8").splitlines() if line.startswith(("pipx ", "tokdash "))]
 
 
 def _require_no_system_tokdash() -> None:
@@ -583,13 +589,14 @@ def _backend_stubs(mac_env: dict, with_tokdash: bool) -> None:
     bin_dir = mac_env["root"] / "pipx-bin"
     bin_dir.mkdir(exist_ok=True)
     tokdash = bin_dir / "tokdash"
-    tokdash.write_text('#!/bin/sh\necho "tokdash $*" >> "$STUB_LOG"\n')
+    tokdash.write_text('#!/bin/sh\necho "tokdash $*" >> "$STUB_LOG"\n', encoding="utf-8")
     tokdash.chmod(0o755)
     pipx = mac_env["stubs"] / "pipx"
     pipx.write_text(
         "#!/bin/sh\n"
         'if [ "$1" = environment ]; then echo "' + str(bin_dir) + '"; exit 0; fi\n'
-        'echo "pipx $*" >> "$STUB_LOG"\n'
+        'echo "pipx $*" >> "$STUB_LOG"\n',
+        encoding="utf-8",
     )
     pipx.chmod(0o755)
     if with_tokdash:
@@ -618,8 +625,8 @@ def test_mac_installer_with_backend_reuses_tokdash_setup(tmp_path: Path, mac_env
         assert "tokdash update" in fresh.stdout
 
         # A server already answering /health is left exactly as it is.
-        mac_env["log"].write_text("")
-        (site / "health").write_text('{"status": "ok", "service": "tokdash", "version": "2.7.0"}')
+        mac_env["log"].write_text("", encoding="utf-8")
+        (site / "health").write_text('{"status": "ok", "service": "tokdash", "version": "2.7.0"}', encoding="utf-8")
         running = _run_sh(mac_env, "--with-backend", "--no-launch",
                           extra_env=dict(env, TOKDASH_COMPANION_BACKEND_HEALTH_URL=f"{base}/health"))
         assert running.returncode == 0, running.stderr
@@ -647,11 +654,11 @@ def test_mac_installer_rejects_unsafe_input_and_other_platforms(tmp_path: Path, 
 
 def test_installer_test_hooks_are_gated():
     """Download sources and trusted keys are overridable only in explicit test mode."""
-    sh = INSTALL_SH.read_text()
+    sh = INSTALL_SH.read_text(encoding="utf-8")
     gate = sh.index('if [[ "${TOKDASH_COMPANION_INSTALLER_TESTING:-0}" == "1" ]]; then')
     for hook in ("TOKDASH_COMPANION_API_URL", "TOKDASH_COMPANION_DOWNLOAD_BASE", "TOKDASH_COMPANION_TEST_KEYS"):
         assert sh.index(hook) > gate
-    ps1 = INSTALL_PS1.read_text()
+    ps1 = INSTALL_PS1.read_text(encoding="utf-8")
     gate = ps1.index("if ($Testing) {")
     for hook in ("TOKDASH_COMPANION_API_URL", "TOKDASH_COMPANION_DOWNLOAD_BASE", "TOKDASH_COMPANION_TEST_KEYS",
                  "TOKDASH_COMPANION_TEST_STORE_PACKAGE"):
@@ -731,8 +738,8 @@ def test_windows_installer_install_upgrade_refusals_and_uninstall(tmp_path: Path
 
         first = _run_ps(win_env, "-Server", "http://100.64.0.7:55423", extra_env=env)
         assert first.returncode == 0, first.stdout + first.stderr
-        assert (install_dir / "TokdashCompanion.exe").read_text() == "fake exe 1.2.0"
-        data = json.loads(settings.read_text())
+        assert (install_dir / "TokdashCompanion.exe").read_text(encoding="utf-8") == "fake exe 1.2.0"
+        data = json.loads(settings.read_text(encoding="utf-8"))
         assert data["servers"][0]["baseUrl"] == "http://100.64.0.7:55423"
         assert data["servers"][0]["label"] == "100.64.0.7"
         assert "Signature verified." in first.stdout
@@ -743,7 +750,7 @@ def test_windows_installer_install_upgrade_refusals_and_uninstall(tmp_path: Path
         _write_release(site, "1.3.0", "Tokdash-Companion-1.3.0-windows-x64-unsigned.zip", _fake_zip("1.3.0"), keypair["key"], base)
         second = _run_ps(win_env, "-Server", "http://elsewhere:55423", extra_env=env)
         assert second.returncode == 0, second.stdout + second.stderr
-        assert (install_dir / "TokdashCompanion.exe").read_text() == "fake exe 1.3.0"
+        assert (install_dir / "TokdashCompanion.exe").read_text(encoding="utf-8") == "fake exe 1.3.0"
         assert settings.read_bytes() == before
         assert sorted(p.name for p in install_dir.parent.iterdir()) == ["TokdashCompanion"]
 
@@ -754,13 +761,13 @@ def test_windows_installer_install_upgrade_refusals_and_uninstall(tmp_path: Path
         bad = _run_ps(win_env, extra_env=env)
         assert bad.returncode != 0
         assert "did not verify" in bad.stdout + bad.stderr
-        assert (install_dir / "TokdashCompanion.exe").read_text() == "fake exe 1.3.0"
+        assert (install_dir / "TokdashCompanion.exe").read_text(encoding="utf-8") == "fake exe 1.3.0"
 
         # A Store install is never duplicated or overwritten.
         store = _run_ps(win_env, extra_env=dict(env, TOKDASH_COMPANION_TEST_STORE_PACKAGE="12345Tokdash.TokdashCompanion_1.1.0.0_x64__abc"))
         assert store.returncode != 0
         assert "Microsoft Store" in store.stdout + store.stderr
-        assert (install_dir / "TokdashCompanion.exe").read_text() == "fake exe 1.3.0"
+        assert (install_dir / "TokdashCompanion.exe").read_text(encoding="utf-8") == "fake exe 1.3.0"
 
         # Dry run downloads and changes nothing.
         requests_before = len(server.requests)
@@ -781,9 +788,9 @@ def test_windows_installer_install_upgrade_refusals_and_uninstall(tmp_path: Path
 
 
 def test_privacy_and_security_docs_describe_the_updater_trust_model():
-    privacy = (COMPANION / "docs" / "PRIVACY.md").read_text()
-    security = (REPO_ROOT / "docs" / "SECURITY.md").read_text()
-    release = (COMPANION / "docs" / "RELEASE.md").read_text()
+    privacy = (COMPANION / "docs" / "PRIVACY.md").read_text(encoding="utf-8")
+    security = (REPO_ROOT / "docs" / "SECURITY.md").read_text(encoding="utf-8")
+    release = (COMPANION / "docs" / "RELEASE.md").read_text(encoding="utf-8")
     for text in (privacy, security):
         assert "signature" in text
         assert "quarantine" in text

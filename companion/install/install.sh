@@ -150,8 +150,7 @@ quit_companion() {
   say "Quitting the running companion..."
   run osascript -e "tell application id \"$BUNDLE_ID\" to quit" >/dev/null 2>&1 || true
   [[ "$dry_run" == "1" ]] && return 0
-  local i
-  for i in $(seq 1 50); do
+  for _ in $(seq 1 50); do
     companion_running || return 0
     sleep 0.2
   done

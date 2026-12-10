@@ -21,6 +21,7 @@ Status key: ✅ shipped · 🚧 in progress · ⏳ planned, not started · 💤 
 | Companion: macOS Developer ID signing + notarization, Windows Authenticode | ⏳ | [`companion/docs/RELEASE.md`](../../companion/docs/RELEASE.md) |
 | Standalone binary install; `tokdash update` and dashboard updates for pipx and binary installs; dashboard updates on macOS/Windows | ⏳ | #235 |
 | Work-habit analytics: session shape, context-window use, cache reuse | 🚧 | #97 |
+| Work-habit analytics in the TUI Report; context-window use beyond Codex | ⏳ | #97 |
 | Budget tracking with burn-rate forecast | ⏳ | #202 |
 | Per-session efficiency figure in the Session Explorer | ⏳ | #202 |
 | Output speed: p10/p50 distributions | ⏳ | discussion #179 |
@@ -30,6 +31,7 @@ Status key: ✅ shipped · 🚧 in progress · ⏳ planned, not started · 💤 
 | GitHub Copilot CLI in the Sessions tab | ⏳ | promised in the 0.3.0 changelog |
 | Xiaomi MiMo plan quota | ⏳ | [Quota tab](#quota-tab--additional-providers) |
 | Opt-in access token for non-loopback binds | 🚧 | [Open questions](#open-questions) |
+| Access token in the companions and in `setup`/`doctor`/`update` checks | ⏳ | [Open questions](#open-questions) |
 | Deprecate `python3 main.py` | 🚧 | [Packaging](#packaging-pip) step 5 |
 | README GIF of refresh + scrolling | 🚧 | [README / polish](#readme--polish) |
 | Audit static assets for unused files | 🚧 | [Cleanup](#cleanup-candidates) |
@@ -92,7 +94,8 @@ Open:
 - 🚧 Update the connected backend in-app, reusing the dashboard's update API, authorization and
   job journal; the companion contract stays read-only until the user starts an update (#236).
 - 🚧 Self-update for direct-download installs with a verified, rollback-safe swap; Store installs
-  remain Store-managed; update checks are opt-in (#236).
+  remain Store-managed; update checks are opt-in (#236). Shipping it needs the update-signing key
+  pair and its release secret provisioned, then a companion release.
 - 🚧 One-line shell / PowerShell install, including companion-only installs for a remote
   backend (#236).
 - ⏳ Signed releases: macOS Developer ID + notarization, Windows Authenticode.
@@ -145,6 +148,9 @@ fixture-frozen response shape, (3) a consent key, and (4) a provider card/series
 - ✅ Output speed: model/hour comparisons, session timelines and Explorer summaries (#214).
 - 🚧 Work-habit analytics: turns and duration per session, context-window use where the window
   is known, cache reuse by harness/model, and a few rule-based observations (#97).
+- ⏳ Work-habit analytics follow-ups: the same panel in the TUI Report, and context windows for
+  harnesses other than Codex where the logs record one (Qoder CLI's run log does; Claude Code
+  records none).
 - ⏳ Budget tracking: daily/monthly limits with a burn-rate forecast, as an Overview card (#202).
 - ⏳ Per-session efficiency figure as a Session Explorer column (#202).
 - ⏳ Output speed p10/p50 distributions (deferred from #214; discussion #179).
@@ -184,3 +190,7 @@ Remaining:
 - ~~If we allow `0.0.0.0`, do we want an auth token / basic auth option?~~ Yes, as an opt-in
   (🚧): a shared access token that non-loopback clients must present for reads. It grants
   reads only; write endpoints keep their existing loopback/tailnet and pairing rules.
+  - ⏳ Follow-ups: the native companions cannot present the token yet, and in the
+    `TOKDASH_ACCESS_TOKEN_LOOPBACK=require` mode `setup`/`doctor`/`update` cannot authenticate
+    their own health checks.
+- Should the tracked repo-root `tokdash` launcher script be deprecated along with `main.py`?

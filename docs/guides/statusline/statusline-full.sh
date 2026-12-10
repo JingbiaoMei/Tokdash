@@ -25,6 +25,27 @@ input=$(cat)
 
 TOKDASH_URL="${TOKDASH_URL:-http://127.0.0.1:55423}"
 
+# Access token, only for a server started with one (TOKDASH_ACCESS_TOKEN_FILE or
+# TOKDASH_ACCESS_TOKEN on the server) that answers this script with 401: a server on
+# another machine, or one run with TOKDASH_ACCESS_TOKEN_LOOPBACK=require. Point
+# TOKDASH_ACCESS_TOKEN_FILE at the same file. The token reaches curl through stdin
+# (`-K -`), never its command line, where any local user could read it with `ps`.
+tokdash_get() {
+  local token=""
+  if [ -n "${TOKDASH_ACCESS_TOKEN_FILE:-}" ] && [ -r "$TOKDASH_ACCESS_TOKEN_FILE" ]; then
+    token=$(tr -d '[:space:]' < "$TOKDASH_ACCESS_TOKEN_FILE")
+  elif [ -n "${TOKDASH_ACCESS_TOKEN:-}" ]; then
+    token="$TOKDASH_ACCESS_TOKEN"
+  fi
+  if [ -n "$token" ]; then
+    token=${token//\\/\\\\}
+    token=${token//\"/\\\"}
+    printf 'header = "Authorization: Bearer %s"\n' "$token" | curl -s -m 1 -K - "$1" 2>/dev/null
+  else
+    curl -s -m 1 "$1" 2>/dev/null
+  fi
+}
+
 # --- Claude Code session fields (from the stdin JSON) ----------------------------
 MODEL=$(echo "$input" | jq -r '.model.display_name')
 DIR=$(echo "$input" | jq -r '.workspace.current_dir')
@@ -123,8 +144,8 @@ TOOL_COLOR() {
 TOKDASH_STR=""
 WEEK_STR=""
 TOOLS_STR=""
-TOKDASH_JSON=$(curl -s -m 1 "${TOKDASH_URL}/api/usage?period=today" 2>/dev/null)
-WEEK_JSON=$(curl -s -m 1 "${TOKDASH_URL}/api/usage?period=week" 2>/dev/null)
+TOKDASH_JSON=$(tokdash_get "${TOKDASH_URL}/api/usage?period=today")
+WEEK_JSON=$(tokdash_get "${TOKDASH_URL}/api/usage?period=week")
 if [ -n "$TOKDASH_JSON" ]; then
   TODAY_TOKENS=$(echo "$TOKDASH_JSON" | jq -r '.total_tokens // 0' 2>/dev/null)
   TODAY_COST=$(echo "$TOKDASH_JSON" | jq -r '.total_cost // 0' 2>/dev/null)

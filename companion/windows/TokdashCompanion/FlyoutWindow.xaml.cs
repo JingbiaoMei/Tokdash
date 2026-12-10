@@ -413,14 +413,13 @@ public partial class FlyoutWindow : Window
         Banner.Visibility = showBanner ? Visibility.Visible : Visibility.Collapsed;
         if (showBanner)
         {
-            BannerIcon.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
-                Store.ConnectionState is ConnectionState.Offline or ConnectionState.WrongService ? "#FF453A" : "#FF9F0A"));
+            BannerIcon.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(Store.DotColor));
             BannerTitle.Text = Store.BannerTitle;
             BannerBody.Text = Store.BannerBody;
-            // Retry + Settings actions per spec §3 (busy auto-retries, no buttons).
-            BannerRetry.Visibility = Store.ConnectionState == ConnectionState.Offline ? Visibility.Visible : Visibility.Collapsed;
-            BannerSettings.Visibility = (Store.ConnectionState == ConnectionState.Offline || Store.ConnectionState == ConnectionState.WrongService)
-                ? Visibility.Visible : Visibility.Collapsed;
+            // Retry + Settings actions per spec §3 (busy/restarting auto-retry, no buttons).
+            var actions = Store.BannerActions;
+            BannerRetry.Visibility = actions.Contains("retry") ? Visibility.Visible : Visibility.Collapsed;
+            BannerSettings.Visibility = actions.Contains("settings") ? Visibility.Visible : Visibility.Collapsed;
         }
 
         UpdatePeriodButtons();
@@ -491,7 +490,7 @@ public partial class FlyoutWindow : Window
         FreshnessText.Text = Store.FreshnessText;
 
         // Dim last-good data when offline/busy.
-        double opacity = (Store.ConnectionState == ConnectionState.Offline || Store.ConnectionState == ConnectionState.Busy) ? 0.45 : 1.0;
+        double opacity = Store.ConnectionState is ConnectionState.Offline or ConnectionState.Busy or ConnectionState.Restarting ? 0.45 : 1.0;
         HeroPanel.Opacity = opacity;
         QuotaPanel.Opacity = opacity;
         RanksPanel.Opacity = opacity;

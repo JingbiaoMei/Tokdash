@@ -107,6 +107,7 @@ public partial class SettingsWindow : Window
         // Settings-open only (contract E7): GET /api/version, then /api/update-check when the
         // server itself has consent. Never a schedule, never a POST, silent on failure.
         _ = Store.FetchServerUpdateInfoAsync();
+        InitServerUpdate();
     }
 
     private IEnumerable<CheckBox> ComponentBoxes() => new[]

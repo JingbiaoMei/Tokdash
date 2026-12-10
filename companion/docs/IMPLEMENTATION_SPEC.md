@@ -97,6 +97,11 @@ dimmed last-good data; it never replaces the hero.
 | **empty** | Connected (unchanged) | Hero: "No usage recorded today / Tokdash is running. Today's totals will appear as tools report usage." Month context still shows. Activity line omitted. |
 | **wrong service** | (offline path) | If `/health` returns `service != "tokdash"`: "This address is not a Tokdash service". Do not call usage endpoints. |
 
+Added later: the offline and busy rows are refined into connection-problem classes
+(not running, unreachable, certificate, not authorized, rebuilding, server error,
+incompatible, bad response) and a **restarting** state for a server the companion is
+updating. The contract's "Connection problems" section is the authority.
+
 ## 4. Data mapping (API -> UI)
 
 | UI element | API source | Field |
@@ -273,7 +278,10 @@ CompanionViewModel          (BindableBase / INotifyPropertyChanged)
 - Session browsing, charts, pricing editing, contribution heatmaps.
 - Provider consent and other Tokdash configuration writes.
 - Reading Tokdash logs, SQLite data, or provider credential files directly.
-- Automatic Tokdash installation, startup, upgrade, or repair.
+- Automatic Tokdash installation, startup, upgrade, or repair. (Added later: Settings ->
+  Server update starts the server's *own* update on the user's click, through the
+  dashboard's update API; the companion still installs nothing. See the contract's
+  "Server update (the one write)".)
 - Multiple simultaneous server profiles.
 - Persistent usage history in the companion.
 - Electron, Tauri, webview, telemetry, credential scanning, third-party UI

@@ -53,6 +53,7 @@ internal sealed class FakeClient : ITokdashClient
             "503" => Task.FromException<T>(new TokdashException(TokdashError.Busy)),
             "fail" or "timeout" => Task.FromException<T>(new TokdashException(TokdashError.Offline)),
             "pending" => Pending<T>(),
+            Exception ex => Task.FromException<T>(ex),
             _ => Task.FromException<T>(new InvalidOperationException($"FakeClient slot for {path}: unexpected {slot.GetType().Name} '{slot}'")),
         };
     }

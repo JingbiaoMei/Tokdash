@@ -407,7 +407,7 @@ is listening" never reads like "the certificate is wrong" or "the server is busy
 |---|---|---|---|---|
 | `not_running` | connection refused: nothing listens on that port | Not running | Tokdash is not running | Nothing is listening at this address. Start Tokdash (run `tokdash serve`, or start its service), then retry. |
 | `unreachable` | DNS failure, host or network unreachable, no network, connection dropped | Offline | Can't reach this server | The host could not be found or reached. Check the address in Settings and your network or Tailscale connection. |
-| `timed_out` | the request timed out | Offline | Tokdash is not reachable | Start Tokdash, or check the server address in Settings. |
+| `timed_out` | the request timed out, or a transport failure with no more detail | Offline | Tokdash is not reachable | Start Tokdash, or check the server address in Settings. |
 | `tls` | certificate or TLS failure; on macOS also App Transport Security refusing plain `http://` to a remote host | Certificate error | Secure connection failed | The server's certificate isn't trusted, or this address needs https. Check the address in Settings. |
 | `unauthorized` | HTTP 401 or 403 | Not authorized | Tokdash refused the companion | The server, or a proxy in front of it, answered HTTP {status} ({code}). It may need a sign-in or an access token the companion doesn't have. |
 | `starting` | HTTP 503 | Busy | Tokdash is busy - retrying | Starting up or rebuilding its data; this can take a few minutes after an update. Last data shown below. Backing off automatically. |

@@ -113,6 +113,12 @@ tokdash setup
 있는 제공자별 **Quota** 윈도우, 여러 기계를 합치고 비교하는 **Servers** 탭을
 담습니다. 스크린샷을 클릭하면 [라이브 데모](https://tokdash.github.io/demo/)가 열립니다.
 
+<p align="center">
+  <a href="https://tokdash.github.io/demo/">
+    <img src="https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/docs/assets/demo-refresh-en-light.gif" alt="Tokdash Overview: Refresh를 누른 뒤 도구별 내역까지 스크롤 — 클릭하면 라이브 데모" width="940" />
+  </a>
+</p>
+
 <table>
   <tr>
     <td align="center">

@@ -65,6 +65,9 @@ def test_full_help_still_lists_every_flag():
 EXPECTED_SECTIONS = {
     "address and port (serve / setup / doctor)": {"--bind", "--port"},
     "server (serve)": {"--log-level", "--no-open"},
+    # serve reads the token it requires; tui/report read the one they send. Every
+    # other verb rejects the flag (test_access_token.py).
+    "access token (serve / tui / report)": {"--access-token-file"},
     "development fixture (serve)": {"--dev-fixture", "--dev-seed"},
     "usage window (export / report / tui)": {"--period"},
     "output (export / report / db / quota)": {"--pretty", "--json", "--output", "--include-quota"},

@@ -17,6 +17,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from .compute import cache_hit_rate, contribution_streaks
+from .habits import HABITS_SCHEMA_VERSION, fold_habits
 from .insights import (
     INSIGHTS_SCHEMA_VERSION,
     _fold_daily,
@@ -791,6 +792,116 @@ def dense_active_time(
         "active_time_method": "capped-inter-event-gap",
         "include_review_sessions": include_review,
         "timestamp": _now_iso(),
+    }
+
+
+# Per session tool: the models its sessions run, with the window the harness
+# records for each (None: none recorded), and the share of prompt tokens its
+# cache reads cover. Chosen so every state the Report's habits panel can show
+# is on one screen: a measured model with sessions near its window, models with
+# no recorded window, a harness below the cache threshold, and one that records
+# no cache reads at all. Tools not listed run one model with no window.
+_HABIT_SPECS: dict[str, tuple[tuple[tuple[str, int | None], ...], float]] = {
+    "codex": ((("gpt-5.6-sol", 272_000), ("gpt-5.5", 400_000)), 0.91),
+    "claude": ((("claude-opus-4.1", None), ("claude-sonnet-4", None)), 0.94),
+    "opencode": ((("gpt-5.5", None), ("claude-sonnet-4", None)), 0.82),
+    "kimi": ((("kimi-k2.6", None),), 0.31),
+    "cline": ((("claude-sonnet-4", None),), 0.74),
+    "reasonix": ((("deepseek-v3.2", None),), 0.0),
+    "qwen_code": ((("qwen3-coder", None),), 0.66),
+}
+
+
+def _habit_fact(
+    tool: str,
+    models: tuple[tuple[str, int | None], ...],
+    cache_share: float,
+    days: list[str],
+    row_rng: random.Random,
+    long_session: bool = False,
+) -> dict[str, Any]:
+    calls = max(1, int(row_rng.lognormvariate(3.1, 0.95)))
+    if long_session:
+        # A long-running session in every tool, so the near-limit state is on screen.
+        calls = row_rng.randint(120, 220)
+    elif row_rng.random() < 0.08:
+        calls = 1
+    start = row_rng.randrange(len(days))
+    touched = days[start : start + (2 if row_rng.random() < 0.12 else 1)]
+    per_call = row_rng.uniform(28_000, 95_000)
+    prompt_tokens = int(calls * per_call)
+    fact_models: dict[str, dict[str, Any]] = {}
+    split = [1.0] if len(models) == 1 or row_rng.random() < 0.75 else [0.7, 0.3]
+    chosen = models if len(split) == 2 else (models[0 if row_rng.random() < 0.7 else -1],)
+    for (model, window), weight in zip(chosen, split):
+        model_prompt = int(prompt_tokens * weight)
+        peak_share = None
+        if window:
+            # Longer sessions carry more history, so their largest prompt sits
+            # nearer the window; a one-call session peaks at its only prompt.
+            reach = 0.15 + min(0.84, calls / 120) * row_rng.uniform(0.85, 1.25)
+            peak_share = round(min(0.985, reach), 4)
+        fact_models[model] = {
+            "prompt_tokens": model_prompt,
+            "cache_read_tokens": int(model_prompt * cache_share * row_rng.uniform(0.94, 1.04)),
+            "peak_share": peak_share,
+            "window": window,
+        }
+    return {
+        "tool": tool,
+        "calls": calls,
+        "active_ms": int(calls * row_rng.uniform(18_000, 75_000)),
+        "days": touched,
+        "prompt_tokens": sum(entry["prompt_tokens"] for entry in fact_models.values()),
+        "cache_read_tokens": sum(entry["cache_read_tokens"] for entry in fact_models.values()),
+        "models": fact_models,
+    }
+
+
+def dense_habits(
+    range_info: Mapping[str, Any],
+    include_review_sessions: bool | None = None,
+    seed: int = 0,
+) -> dict[str, Any]:
+    """Synthetic `/api/habits` payload, folded by the production fold.
+
+    The sessions are invented; `habits.fold_habits` is the real one, so the
+    fixture cannot drift from the shape the Report renders. Real session history
+    is never read while a fixture is active.
+    """
+    include_review = _include_codex_review_sessions(include_review_sessions)
+    start, end = _effective_span(range_info)
+    days = [(start + timedelta(days=offset)).isoformat() for offset in range((end - start).days + 1)]
+    # Production counts the sessions /api/active-time counts, so the fixture takes
+    # its per-tool counts from that fixture: the hero's session figure and this
+    # panel's agree, review toggle included.
+    active = dense_active_time(range_info, include_review, seed=seed)["by_tool"]
+    facts: list[dict[str, Any]] = []
+    for position, tool in enumerate(SESSION_LABELS):
+        tool_rng = _rng(seed, f"habits:{tool}")
+        models, cache_share = _HABIT_SPECS.get(
+            tool,
+            (((SESSION_MODELS[position % len(SESSION_MODELS)], None),), round(tool_rng.uniform(0.6, 0.95), 2)),
+        )
+        # Not every day is a working day for every tool.
+        working = [day for day in days if tool_rng.random() < 0.72] or days[-1:]
+        count = int(active.get(tool, {}).get("session_count", 0) or 0)
+        for index in range(count):
+            facts.append(
+                _habit_fact(
+                    tool, models, cache_share, working, _rng(seed, f"habits:{tool}:{index}"),
+                    long_session=index % 10 == 0,
+                )
+            )
+    return {
+        "schema_version": HABITS_SCHEMA_VERSION,
+        "range": dict(range_info),
+        "timezone": str(datetime.now().astimezone().tzinfo),
+        "include_review_sessions": include_review,
+        **fold_habits(facts),
+        "unavailable_tools": [],
+        "timestamp": _now_iso(),
+        "fixture": {"name": "dense", "seed": seed},
     }
 
 

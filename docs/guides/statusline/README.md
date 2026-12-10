@@ -96,6 +96,8 @@ All templates honor the same environment variables (set them in your shell profi
 |---|---|---|
 | `TOKDASH_URL` | `http://127.0.0.1:55423` | Tokdash base URL. Set this if you changed `TOKDASH_HOST` / `TOKDASH_PORT`. |
 | `TOKDASH_STATUSLINE_PERIOD` | `today` | (minimal only) Which window to show: `today`, `3days`, `week`, `14days`, `month`, `year`, `all`. |
+| `TOKDASH_ACCESS_TOKEN_FILE` | unset | Only for a Tokdash started with an [access token](../REMOTE_ACCESS.md#require-an-access-token) that answers this script with `401`: one on another machine (`TOKDASH_URL` pointing there), or one run with `TOKDASH_ACCESS_TOKEN_LOOPBACK=require`. Point it at the same token file; the script sends it as `Authorization: Bearer`. The bash templates hand it to curl on standard input, never as an argument, so it does not show up in `ps`. A local Tokdash in its default mode needs nothing. |
+| `TOKDASH_ACCESS_TOKEN` | unset | The token itself, used when `TOKDASH_ACCESS_TOKEN_FILE` is not set. |
 
 ## What it queries
 

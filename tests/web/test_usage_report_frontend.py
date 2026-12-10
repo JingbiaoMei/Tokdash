@@ -2375,6 +2375,7 @@ function usageReportRenderHeroActivity() { painted.push('heroActivity'); }
 function usageReportRenderHeat() { painted.push('heat'); }
 function usageReportRenderPodium() { painted.push('podium'); }
 function usageReportRenderWhen() { painted.push('when'); }
+function usageReportRenderHabits() { painted.push('habits'); }
 function usageReportRenderAgents() { painted.push('agents'); }
 function usageReportRenderModels() { painted.push('models'); }
 function usageReportRenderProjects() { painted.push('projects'); }
@@ -2419,7 +2420,7 @@ def test_the_first_paint_renders_only_what_usage_answers(tmp_path: Path) -> None
     first = ["controls", "state", "head", "banner", "heroTotals"]
     assert out["partial"] == first
     assert out["full"] == first + [
-        "heroActivity", "heat", "podium", "when", "agents", "models", "projects",
+        "heroActivity", "heat", "podium", "when", "habits", "agents", "models", "projects",
         "sortHeaders", "shareHint", "footer", "share",
     ]
     assert out["partialNoModel"] == out["fullNoModel"] == ["controls", "state"]

@@ -43,6 +43,25 @@ def _set_quota_gate_for_tests(tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def no_access_token_from_the_environment(monkeypatch):
+    """A developer's exported access token must not put every API test behind the gate.
+
+    Tests of the gate set these themselves. The limiter and the sign-out list are
+    process-wide, so they are emptied too, or one test's failed attempts would lock the
+    next one out.
+    """
+    from tokdash import access_auth
+
+    for name in (access_auth.TOKEN_ENV, access_auth.TOKEN_FILE_ENV, access_auth.LOOPBACK_ENV):
+        monkeypatch.delenv(name, raising=False)
+    access_auth.LIMITER.clear()
+    access_auth.REVOKED.clear()
+    yield
+    access_auth.LIMITER.clear()
+    access_auth.REVOKED.clear()
+
+
+@pytest.fixture(autouse=True)
 def isolated_usage_db(monkeypatch, tmp_path):
     """Keep the default-on persistent usage DB isolated per test.
 

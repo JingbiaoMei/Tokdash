@@ -71,6 +71,42 @@ class RemoteService:
 # never intercept (or leak, or 407) a loopback delegation.
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
+# The service's opt-in access token (``access_auth``), sent as a bearer header when the
+# service wants one: always with TOKDASH_ACCESS_TOKEN_LOOPBACK=require, and whenever
+# the manifest records a LAN address rather than loopback. ``cli`` sets it from
+# --access-token-file / TOKDASH_ACCESS_TOKEN_FILE / TOKDASH_ACCESS_TOKEN; any other
+# caller falls back to reading those variables itself.
+_UNSET = object()
+_ACCESS_TOKEN: Any = _UNSET
+
+
+def set_access_token(token: Optional[str]) -> None:
+    global _ACCESS_TOKEN
+    _ACCESS_TOKEN = token or None
+
+
+def _access_token() -> Optional[str]:
+    if _ACCESS_TOKEN is not _UNSET:
+        return _ACCESS_TOKEN
+    try:
+        from ..access_auth import client_token
+
+        return client_token()
+    except Exception:
+        return None
+
+
+def _target(url: str) -> Any:
+    """What the opener is handed: the bare URL, or a Request carrying the bearer header.
+
+    The token rides only in a header, never in the URL, so it cannot reach a log line,
+    an error message, or the process list.
+    """
+    token = _access_token()
+    if not token:
+        return url
+    return urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+
 
 def _get_opener() -> urllib.request.OpenerDirector:
     """The module opener — the seam tests monkeypatch so no test opens a socket."""
@@ -93,7 +129,7 @@ def probe_service(*, timeout: float = 0.5) -> Optional[RemoteService]:
         man = read_manifest() or {}
         port = int(man.get("port") or DEFAULT_PORT)
         host = _probe_host_for_bind(str(man.get("bind") or ""))
-        with _get_opener().open(f"http://{host}:{port}/health", timeout=timeout) as resp:
+        with _get_opener().open(_target(f"http://{host}:{port}/health"), timeout=timeout) as resp:
             body = json.loads(resp.read().decode("utf-8"))
         if not isinstance(body, dict) or body.get("service") != "tokdash":
             return None
@@ -134,7 +170,8 @@ def remote_get(
     Error mapping: 503 → :class:`tokdash.api.CacheBackpressureError` (the same
     class the in-process path raises, so ``_with_backpressure_retry`` covers both
     rides); 404 → :class:`ServiceGone` (a route this build doesn't have is not
-    this build's server); any other status → ``RuntimeError`` carrying the code
+    this build's server); 401/429 from the access gate → :class:`ServiceGone`
+    (fall back in-process); any other status → ``RuntimeError`` carrying the code
     and a body excerpt; transport-class failures (URLError, socket timeout,
     truncated body, unparseable JSON) → :class:`ServiceGone`.
     """
@@ -150,13 +187,21 @@ def remote_get(
     if query:
         url = f"{url}?{urllib.parse.urlencode(query)}"
     try:
-        with _get_opener().open(url, timeout=timeout) as resp:
+        with _get_opener().open(_target(url), timeout=timeout) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:  # subclass of URLError — must come first
         if exc.code == 503:
             raise CacheBackpressureError(f"{path} → HTTP 503: {_http_error_excerpt(exc)}") from exc
         if exc.code == 404:
             raise ServiceGone(f"{path} → HTTP 404 at {svc.base}") from exc
+        if exc.code in (401, 429):
+            # The service wants an access token we do not have (or rejected ours). This
+            # process can still read the same logs itself, so it falls back in-process
+            # rather than failing the pane.
+            raise ServiceGone(
+                f"{path} → HTTP {exc.code} at {svc.base}: the service requires an access "
+                "token (--access-token-file or TOKDASH_ACCESS_TOKEN_FILE)"
+            ) from exc
         raise RuntimeError(
             f"tokdash service returned HTTP {exc.code} for {path}: {_http_error_excerpt(exc)}"
         ) from exc
@@ -214,7 +259,7 @@ def remote_sse(
     delivered = 0
     deadline = time.monotonic() + max(1.0, timeout)
     try:
-        with _get_opener().open(url, timeout=read_timeout) as resp:
+        with _get_opener().open(_target(url), timeout=read_timeout) as resp:
             for raw in resp:
                 if stop is not None and stop():
                     break

@@ -22,6 +22,9 @@ Tokdash is **localhost-only by default**.
 - `TOKDASH_ALLOW_ORIGINS` (comma-separated, default: empty)
 - `TOKDASH_ALLOW_ORIGIN_REGEX` (default CORS policy allows localhost/127.0.0.1 and same-tailnet Tailscale Serve reads; setting either CORS option replaces that default policy)
 - `TOKDASH_UPDATE_ORIGIN` (unset) — exact HTTPS origin allowed to pair a remote browser for click-to-update; unset means remote updates are entirely off (`tokdash update-enroll` mints the codes)
+- `TOKDASH_ACCESS_TOKEN` (unset) — opt-in shared secret for reads. Set, every request that does not come from this machine must present it before it gets the page or any API route: API clients as `Authorization: Bearer <token>`, browsers by signing in once on the page Tokdash shows instead of the dashboard. At least 16 printable ASCII characters with no spaces; generate one with `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`. Unset or empty means no gate, exactly as before. It grants reads only and never unlocks a write (see [`SECURITY.md`](../SECURITY.md#optional-access-token-for-reads))
+- `TOKDASH_ACCESS_TOKEN_FILE` (unset) — read the token from this file instead (surrounding whitespace is ignored), so it stays out of the environment block and unit files; `tokdash serve --access-token-file PATH` does the same and takes precedence over both variables, and the file variable takes precedence over `TOKDASH_ACCESS_TOKEN`. Keep it `chmod 600`: on Linux and macOS, `serve` warns when other users can read it. Windows has no such permission bits, so there is no check; keep the file in your user profile, where only your account can read it by default. A token that is set but cannot be read or is too short stops `serve` rather than starting it unprotected. `tokdash tui` and `tokdash report` read the same flag and variables to authenticate to the local service. The token is read once at startup; restart to rotate it, which also signs every browser out
+- `TOKDASH_ACCESS_TOKEN_LOOPBACK` (default: `exempt`) — `exempt` lets requests from this machine through without the token (a loopback peer with a loopback `Host`, or a LAN-IP bind probed at its own address; never a request carrying a forwarding header). `require` asks every client for it, for a same-host proxy that rewrites `Host` to loopback and sends no `X-Forwarded-For`; local tools then need the token too. Any other value, or `require` with no token, is a configuration error
 - `TOKDASH_TAILNET_WRITES` (default: on) — set to `0` to make Tailscale Serve read-only. When on, a Serve request from a signed-in tailnet user's device to this machine's own `https://<machine>.<tailnet>.ts.net` page passes the write gate like a loopback page; Funnel and tagged-device requests never do (see [`SECURITY.md`](../SECURITY.md#write-protection-model))
 - `TOKDASH_NO_RETENTION_NOTICE` (set to `1` to silence the history-retention reminder printed on `tokdash serve`)
 - `TOKDASH_SETUP_NO_OPEN` (set to `1` to skip the optional browser open at the end of `tokdash setup`)
@@ -101,7 +104,7 @@ Run a checkout against its own data directory so it never migrates the installed
 service's database:
 
 ```bash
-TOKDASH_DATA_DIR=output/dev-data PYTHONPATH=src python3 main.py
+TOKDASH_DATA_DIR=output/dev-data PYTHONPATH=src python3 -m tokdash serve
 ```
 
 - `TOKDASH_USAGE_DB` (default: `1`) — set to `0`, `false`, `no`, or `off` to disable the persistent usage DB

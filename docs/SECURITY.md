@@ -15,12 +15,12 @@ If that’s not available for your fork:
 - **No telemetry**: Tokdash does not intentionally send your data anywhere.
 - **Local parsing**: usage is computed from local session files (see [supported clients](reference/SUPPORTED_CLIENTS.md)).
 - **Optional quota polling**: the Quota tab is local-only by default. Per-provider API polling can be enabled from the tab or with `tokdash quota consent`; it uses your local CLI credentials only to call that provider's own quota endpoint, and stores responses in the local usage SQLite DB. See [quota tracking internals](reference/QUOTA.md).
-- **Server exposure**: Tokdash binds to `127.0.0.1` by default. Tailscale Serve provides private access with write access for signed-in tailnet users, SSH forwarding provides authenticated write access, and `--bind 0.0.0.0` explicitly exposes unauthenticated reads on every interface. See the [remote-access guide](guides/REMOTE_ACCESS.md).
+- **Server exposure**: Tokdash binds to `127.0.0.1` by default. Tailscale Serve provides private access with write access for signed-in tailnet users, SSH forwarding provides authenticated write access, and `--bind 0.0.0.0` explicitly exposes reads on every interface: unauthenticated by default, or behind an [opt-in access token](#optional-access-token-for-reads). See the [remote-access guide](guides/REMOTE_ACCESS.md).
 
 ## Scope notes
 
 - Tokdash is a **local** dashboard by default (`127.0.0.1` bind).
-- Tokdash does **not** provide authentication/authorization for reads.
+- Tokdash does **not** authenticate readers by default. An opt-in shared access token can require one from every client outside this machine; it is a single shared secret, not per-user accounts or authorization (see [below](#optional-access-token-for-reads)).
 - If you run with `--bind 0.0.0.0`, you are exposing the dashboard to your LAN. Do not expose it to the public internet.
 
 ## Write-protection model
@@ -153,6 +153,105 @@ On WSL2, bind to `127.0.0.1` (the default), not `0.0.0.0`. Windows' localhost fo
 WSL preserves a loopback `Host` header, so the guarded writes above keep working from Windows;
 binding `0.0.0.0` makes the effective bind non-loopback and disables writes entirely (see
 [`REMOTE_ACCESS.md`](guides/REMOTE_ACCESS.md)).
+
+## Optional access token for reads
+
+Setting `TOKDASH_ACCESS_TOKEN`, or `TOKDASH_ACCESS_TOKEN_FILE` / `tokdash serve
+--access-token-file` so the secret stays out of the environment and the process arguments,
+puts a gate in front of the dashboard and the whole HTTP API: the page, every `/api/*` route,
+`/health` (with its `instance_id`), the static assets, the manifest and the service worker.
+Unset, nothing changes. Configuration details are in
+[`CONFIG.md`](reference/CONFIG.md#server--cache).
+
+**Who must present it.** Every request except one from this machine, which is:
+
+- a loopback peer address with a loopback `Host` (a local process, an `ssh -L` forward,
+  Windows' localhost forwarding into WSL); or
+- a peer whose address is the address the connection arrived on, with that address as
+  `Host` (a local tool such as `tokdash doctor` probing a LAN-IP bind; a TCP handshake cannot
+  complete from a spoofed source address);
+- and, in both cases, no forwarding header (`Forwarded`, `X-Forwarded-For`, `X-Real-IP`,
+  `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-Prefix`).
+
+A same-host reverse proxy that keeps the browser's external `Host` (every recipe in the remote
+access guide), Tailscale Serve and Funnel (MagicDNS `Host`), cloudflared, and a DNS-rebinding
+page therefore all need the token, although they connect from `127.0.0.1`. uvicorn also
+replaces the peer address with the `X-Forwarded-For` client when `127.0.0.1` sends one. The
+read gate does not consult `Tailscale-User-Login`: that header is only trustworthy on a
+loopback bind, and the token matters most on a wide one. A signed-in Serve user signs in once
+like any other browser and keeps the write access described above.
+
+**The gap, and the switch that closes it.** A proxy that rewrites `Host` to a loopback address
+and sends no forwarding header cannot be told apart from a local client. Neither can a plain
+TCP forwarder running on this machine that connects to the bind address or to loopback
+(`socat`, `netsh interface portproxy` into WSL through `localhost`, Tailscale in
+userspace-networking mode routing to this machine's own LAN address): it relays the client's
+`Host` unchanged, and the client chooses that header, so it can claim a loopback one. Set
+`TOKDASH_ACCESS_TOKEN_LOOPBACK=require` for such a setup: then nothing is exempt, and local
+tools (the TUI, the statusline, scripts) must send the token too. In that mode
+`tokdash setup`, `doctor` and `update`, and the dashboard updater, cannot authenticate their
+own health checks (`/health`, `/api/version`, `/api/tools` from this machine, with no token):
+setup and doctor report the service as not answering, and an update is reported as failed
+after installing, although the service is running.
+
+**How it is presented.**
+
+- API clients send `Authorization: Bearer <token>`. Other schemes are ignored, so a basic-auth
+  proxy's own `Authorization: Basic` header neither counts as a wrong token nor locks anyone
+  out. The token is never read from a URL.
+- A browser gets a self-contained sign-in page in place of the dashboard (`401`, no external
+  resources, a nonce-locked Content-Security-Policy, framing forbidden). It POSTs the token as
+  JSON to `/api/access/login` and receives an `HttpOnly`, `SameSite=Strict`, host-only cookie,
+  `Secure` when the page came over HTTPS, valid for 30 days. The cookie holds an expiry and a
+  nonce signed with a key derived from the token, never the token itself. Rotating the token
+  signs every browser out; Settings → Sign out (`/api/access/logout`) revokes one cookie, until
+  the next restart. Both routes accept only a JSON body, so a form on another site cannot sign
+  a browser in or out.
+- Refusals are `401` with a stable code in the JSON body (`access_token_required`,
+  `access_token_invalid`) and `WWW-Authenticate: Bearer`, or `429` with
+  `access_token_rate_limited` and `Retry-After`.
+
+**Guessing.** The token must be at least 16 printable ASCII characters; generate a random one
+(`python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`). Presented tokens are compared
+in constant time over SHA-256 digests, a wrong one is answered after a one-second pause, and 20
+wrong tokens from one address within 10 minutes lock that address out (even for the right token)
+until the oldest failure ages out. The lockout follows the peer address as uvicorn reports it:
+behind a proxy that sends no `X-Forwarded-For`, every client shares the proxy's address, so one
+client's failures lock the rest out for up to 10 minutes.
+
+**What it does not protect.**
+
+- **Writes.** The token grants reads only. It is never an input to the write gate, to
+  `/api/csrf-token`, or to the click-to-update pairing plane; outside this machine it is
+  required in addition to their rules, never instead of them. A non-loopback bind keeps
+  writes disabled whatever the token says.
+- **Traffic on the wire.** Tokdash serves plain HTTP. On a wide bind the token, the cookie and
+  every response cross the network in clear text, and anyone who can watch the traffic can
+  copy the token or the cookie and read everything. Use it on networks you trust, or put TLS in
+  front (Tailscale Serve, a TLS reverse proxy). The sign-in page warns when it is opened over
+  plain HTTP from another machine.
+- **This machine.** Local processes are exempt by default, and they can read the session logs
+  directly anyway.
+- **Script on the dashboard's origin.** `HttpOnly` keeps the cookie away from script, but a
+  script running on the same origin (another app served under the same hostname, or injected
+  markup) can make same-origin requests with it, and can read the tokens the dashboard stores
+  for added servers (below). Give Tokdash an origin of its own.
+- **Identity.** It is one shared secret. Anyone who has it reads everything, and nothing records
+  who did.
+
+**CORS.** Unchanged and still never `Access-Control-Allow-Credentials`, so no other origin can
+make the browser's cookie work for it. A page on an admitted origin may send `Authorization`
+(the preflight admits the header for admitted origins only), and a `401` carries the CORS
+headers so such a page can read the error code.
+
+**Added servers in the dashboard.** A registry entry can carry a token for a protected server.
+It is stored per exact route URL in the dashboard origin's `localStorage` and attached only to
+requests under that URL, with credentials omitted and redirects refused; never to the page's
+own origin (which uses its cookie), and never to another address of the same machine. A new
+token is tried against its address before it is stored.
+
+**Companions.** The native companion apps cannot send a token yet. A token-protected server
+answers them `401 access_token_required` unless they run on the same machine.
 
 ## Quota tracking
 

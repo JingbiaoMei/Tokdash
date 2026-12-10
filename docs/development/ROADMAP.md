@@ -14,13 +14,13 @@ Status key: ✅ shipped · 🚧 in progress · ⏳ planned, not started · 💤 
 
 | Item | Status | Tracking |
 |---|---|---|
-| Companion: tell "Tokdash not running" apart from other connection failures | 🚧 | discussion #231 |
-| Companion: update the connected backend from inside the app | 🚧 | #236 |
-| Companion: self-update for direct-download installs (Store installs stay Store-managed) | 🚧 | #236 |
-| Companion: one-line shell / PowerShell install | 🚧 | #236 |
+| Companion: tell "Tokdash not running" apart from other connection failures | 🚧 | discussion #231, PR #322 |
+| Companion: update the connected backend from inside the app | 🚧 | #236, PR #322 |
+| Companion: self-update for direct-download installs (Store installs stay Store-managed) | 🚧 | #236, PR #323 |
+| Companion: one-line shell / PowerShell install | 🚧 | #236, PR #323 |
 | Companion: macOS Developer ID signing + notarization, Windows Authenticode | ⏳ | [`companion/docs/RELEASE.md`](../../companion/docs/RELEASE.md) |
 | Standalone binary install; `tokdash update` and dashboard updates for pipx and binary installs; dashboard updates on macOS/Windows | ⏳ | #235 |
-| Work-habit analytics: session shape, context-window use, cache reuse | 🚧 | #97 |
+| Work-habit analytics: session shape, context-window use, cache reuse | 🚧 | #97, PR #320 |
 | Work-habit analytics in the TUI Report; context-window use beyond Codex | ⏳ | #97 |
 | Budget tracking with burn-rate forecast | ⏳ | #202 |
 | Per-session efficiency figure in the Session Explorer | ⏳ | #202 |
@@ -30,11 +30,11 @@ Status key: ✅ shipped · 🚧 in progress · ⏳ planned, not started · 💤 
 | Goose and Roo Code usage | 🚧 | PR #241 (supersedes draft #103) |
 | GitHub Copilot CLI in the Sessions tab | ⏳ | promised in the 0.3.0 changelog |
 | Xiaomi MiMo plan quota | ⏳ | [Quota tab](#quota-tab--additional-providers) |
-| Opt-in access token for non-loopback binds | 🚧 | [Open questions](#open-questions) |
+| Opt-in access token for non-loopback binds | 🚧 | PR #321 |
 | Access token in the companions and in `setup`/`doctor`/`update` checks | ⏳ | [Open questions](#open-questions) |
-| Deprecate `python3 main.py` | 🚧 | [Packaging](#packaging-pip) step 5 |
-| README GIF of refresh + scrolling | 🚧 | [README / polish](#readme--polish) |
-| Audit static assets for unused files | 🚧 | [Cleanup](#cleanup-candidates) |
+| Deprecate `python3 main.py` | 🚧 | PR #317 |
+| README GIF of refresh + scrolling | 🚧 | PR #319 |
+| Audit static assets for unused files | 🚧 | PR #318 |
 | Reuse the session-detail Chart.js instances | ⏳ | [Performance](#performance) |
 
 ## History retention / durable usage store

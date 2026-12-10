@@ -90,6 +90,8 @@ tokdash setup
 说明与更新方式见 [安装与运行](#安装与运行)；想先逛逛？[在线演示](https://tokdash.github.io/demo/)
 运行在真实界面上。
 
+如果终端随后提示 `tokdash: command not found`，说明 pipx 的命令目录还不在 `PATH` 中：运行 `pipx ensurepath`，打开一个新终端，再运行一次 `tokdash setup`。
+
 ## 一个包，四种视图
 
 一个本地包，一个本地数据索引 —— 四种读取方式。每个界面解析的都是你自己机器上的同一批会话日志，因此浏览器仪表盘、终端、菜单栏，以及你 Agent 的状态栏永远口径一致。
@@ -308,6 +310,12 @@ tokdash report --period week
 
 ```bash
 pipx install tokdash
+```
+
+pipx 会把 `tokdash` 命令放在 `~/.local/bin`。如果 pipx 提示该目录不在 `PATH` 中，或终端提示 `tokdash: command not found`，运行一次下面的命令，然后打开一个新终端：
+
+```bash
+pipx ensurepath
 ```
 
 如果你不使用 pipx：

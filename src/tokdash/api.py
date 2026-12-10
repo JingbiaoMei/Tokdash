@@ -47,6 +47,7 @@ from .compute import (
     resolve_period,
 )
 from .dateutil import parse_date_range
+from .habits import compute_habits
 from .insights import UnknownFacetError, compute_insights
 from .instance_identity import get_instance_id_async
 from .usage_store import SCHEMA_VERSION as USAGE_DB_SCHEMA_VERSION
@@ -443,6 +444,19 @@ def _active_time_payload(
     if isinstance(data, dict):
         data["range"] = resolve_period(period, date_from, date_to)
     return data
+
+
+def _habits_cache_key(
+    period: str,
+    date_from: Optional[str],
+    date_to: Optional[str],
+    include_review_sessions: Optional[bool],
+) -> str:
+    return _window_cache_key(
+        f"habits_{period}_{date_from}_{date_to}_{include_review_sessions}",
+        date_from,
+        date_to,
+    )
 
 
 def _usage_cache_key(period: str, date_from: Optional[str], date_to: Optional[str]) -> str:
@@ -2589,6 +2603,54 @@ def get_active_time(
         # 500, not 503: 503 is the dashboard retry signal, and a database
         # written by a newer build never becomes readable on retry. Fail fast
         # and carry the remediation in the detail.
+        raise HTTPException(status_code=500, detail=str(e))
+    except CacheBackpressureError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/habits", tags=["Sessions"])
+def get_habits(
+    period: str = "today",
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    include_review_sessions: Optional[bool] = None,
+    refresh: bool = False,
+) -> Dict[str, Any]:
+    """Session habits for the Report tab: shape, context use and cache reuse.
+
+    Its own route rather than a field on /api/active-time, so the Overview's
+    runtime card never pays for it: only the Report asks, and only once its own
+    summary requests have answered. Not warmed at startup for the same reason;
+    it reads the per-tool sessions active time has just read, so on the Report's
+    path the session loaders are already warm.
+    """
+    _validate_date_params(date_from, date_to)
+    if _dev_fixture_mode() == "dense":
+        from .dev_fixtures import dense_habits
+
+        return dense_habits(
+            resolve_period(period, date_from, date_to),
+            include_review_sessions,
+            seed=_dev_fixture_seed(),
+        )
+    try:
+        cache_key = _habits_cache_key(period, date_from, date_to, include_review_sessions)
+        return _cached_route(
+            "/api/habits",
+            cache_key,
+            lambda: compute_habits(
+                period, date_from, date_to, include_review_sessions=include_review_sessions
+            ),
+            force_refresh=refresh,
+            include_cache_metadata=True,
+        )
+    except UsageDatabaseSchemaTooNewError as e:
+        # 500, not 503: a database written by a newer build never becomes
+        # readable on retry, and 503 is the dashboard's retry signal.
         raise HTTPException(status_code=500, detail=str(e))
     except CacheBackpressureError as e:
         raise HTTPException(status_code=503, detail=str(e))

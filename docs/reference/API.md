@@ -21,10 +21,10 @@ per-session token); see [`docs/SECURITY.md`](../SECURITY.md) and `PUT /api/prici
 |---|---|---|
 | `GET` | `/health` | Liveness probe (with a Tokdash fingerprint) |
 | `GET` | `/api/version` | Runtime version + setup install method |
-| `GET` | `/api/csrf-token` | Per-session write token (loopback/same-origin only) |
+| `GET` | `/api/csrf-token` | Per-session write token (local pages only: loopback or a signed-in Tailscale Serve page) |
 | `GET` | `/api/update-check` | Opt-in cached PyPI version check (read-only) |
 | `POST` | `/api/update-check/consent` | Persist one-time update-check consent (write-gated) |
-| `GET` | `/api/update/capability` | Click-to-update eligibility + target (live job details require a session) |
+| `GET` | `/api/update/capability` | Click-to-update eligibility, target, and write plane (live job details require a local page or a session) |
 | `POST` | `/api/update/enroll` | Redeem a host-minted pairing code for a remote session |
 | `POST` | `/api/update/start` | Admit/attach one update job and launch the isolated updater |
 | `GET` | `/api/update/status` | Job progress for the click-to-update flow (session-gated when remote) |
@@ -166,9 +166,10 @@ one has migrated. `tokdash doctor` reports the schema actually stored on disk.
 ## `GET /api/csrf-token`
 
 Issues the per-session write token the dashboard echoes back as `X-Tokdash-Token` on
-mutating requests. Returns `403` unless the server is loopback-bound and the request's
-`Host`/`Origin` are in the loopback allowlist (so a page on another localhost port cannot
-read it).
+mutating requests. Returns `403` unless the server is loopback-bound and the request comes
+from a local page: a loopback `Host`/`Origin`, or a Tailscale Serve request from a signed-in
+user whose `Origin` is that Serve page itself (so a page on another localhost port or another
+tailnet machine cannot read it).
 
 **Response**
 ```json
@@ -1264,7 +1265,9 @@ baseline_version, source, data, text}` shape as GET (with `source: "override"`).
 **Write protection.** As a state-changing endpoint it is gated (returns `403` otherwise):
 
 - the server must be bound to loopback;
-- `Host` (and any `Origin`/`Referer`) must be a loopback address in the allowlist;
+- `Host` (and any `Origin`/`Referer`) must be a loopback address in the allowlist, or the
+  request must be a Tailscale Serve request from a signed-in user to its own page origin
+  (see [`SECURITY.md`](../SECURITY.md#write-protection-model));
 - the request must carry a valid `X-Tokdash-Token` (fetch it from `GET /api/csrf-token`).
 
 The dashboard does this automatically. A scripted client must fetch the token first:

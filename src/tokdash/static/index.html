@@ -29670,9 +29670,14 @@
       return resp.json();
     }
 
+    // Whether this page writes through the loopback token rather than enrollment. A
+    // loopback page always does; a Tailscale Serve page does when the server says
+    // Serve vouched for a signed-in tailnet user (plane 'local'), which the page
+    // cannot see from its own hostname.
     function updateIsLocalHost() {
       const h = location.hostname;
-      return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1';
+      if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1') return true;
+      return Boolean(updateCapabilityInfo && updateCapabilityInfo.plane === 'local');
     }
 
     function updateUi() {

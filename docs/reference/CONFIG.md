@@ -22,6 +22,7 @@ Tokdash is **localhost-only by default**.
 - `TOKDASH_ALLOW_ORIGINS` (comma-separated, default: empty)
 - `TOKDASH_ALLOW_ORIGIN_REGEX` (default CORS policy allows localhost/127.0.0.1 and same-tailnet Tailscale Serve reads; setting either CORS option replaces that default policy)
 - `TOKDASH_UPDATE_ORIGIN` (unset) — exact HTTPS origin allowed to pair a remote browser for click-to-update; unset means remote updates are entirely off (`tokdash update-enroll` mints the codes)
+- `TOKDASH_TAILNET_WRITES` (default: on) — set to `0` to make Tailscale Serve read-only. When on, a Serve request from a signed-in tailnet user's device to this machine's own `https://<machine>.<tailnet>.ts.net` page passes the write gate like a loopback page; Funnel and tagged-device requests never do (see [`SECURITY.md`](../SECURITY.md#write-protection-model))
 - `TOKDASH_NO_RETENTION_NOTICE` (set to `1` to silence the history-retention reminder printed on `tokdash serve`)
 - `TOKDASH_SETUP_NO_OPEN` (set to `1` to skip the optional browser open at the end of `tokdash setup`)
 - `TOKDASH_SETUP_LANG` (unset) — answers `tokdash setup`'s language question in advance: `en` or `zh` (`zh-CN` and similar also work). Setup then prints in that language without asking, even with `--auto`, and saves it as the dashboard's starting language once it applies; `--json` output stays English

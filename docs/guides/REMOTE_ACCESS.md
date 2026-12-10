@@ -9,22 +9,23 @@ not expose Tokdash to the public internet without authentication (see
 
 Browser access through an external hostname is **read-only as long as the proxy preserves
 the browser's external `Host`/`Origin`/`Referer` headers** — every recipe in this guide
-does. Tokdash's write gate requires a loopback bind, a loopback `Host`, a loopback HTTP
+does — with one deliberate exception: Tailscale Serve, for signed-in tailnet users. Tokdash's write gate requires a loopback bind, a loopback `Host`, a loopback HTTP
 `Origin`/`Referer` (or none at all), and a per-process token. A browser on an external
 HTTPS origin sends that external `Origin`, which fails the gate. A proxy that rewrites
 `Host` to a loopback address **and** also rewrites `Origin`/`Referer` to loopback values —
 or strips them — can satisfy the gate, expose the write-token endpoint, and enable writes
 against the unauthenticated API. (Stripping `Origin`/`Referer` alone is not enough: the
-external `Host` still fails.) Never configure a gateway that way. Only SSH forwarding keeps
-browser writes, because it preserves a loopback `Host` end to end. See
+external `Host` still fails.) Never configure a gateway that way. Two methods keep browser
+writes: SSH forwarding, because it preserves a loopback `Host` end to end, and Tailscale
+Serve, because Tailscale tells Tokdash which signed-in user is asking. See
 [Why browser writes fail through proxies](#why-browser-writes-fail-through-proxies).
 
 ## Choose an access category
 
 | Category | Methods | Who can read | Browser writes | Recommendation |
 |---|---|---|---|---|
-| Private network | Tailscale Serve | Devices on your tailnet | No | Recommended |
-| Authenticated forwarding | SSH local forwarding | SSH-authorized users | Yes | Recommended; the only write-capable method |
+| Private network | Tailscale Serve | Devices on your tailnet | Yes, from signed-in users' devices | Recommended |
+| Authenticated forwarding | SSH local forwarding | SSH-authorized users | Yes | Recommended |
 | Authenticated web gateway | Cloudflare Tunnel + Access, authenticated Caddy/nginx | Users the gateway authenticates | No | Recommended for browser access |
 | Direct LAN exposure | `--bind 0.0.0.0` with firewall restrictions | Reachable networks | No | Use cautiously |
 | Public tunnel | Funnel, Quick Tunnel, ngrok, LocalTunnel | Public internet | No | Unsafe without added authentication |
@@ -66,14 +67,21 @@ remains bound to `127.0.0.1`; Tailscale supplies the private HTTPS transport. `-
 is a Tailscale CLI option that strips the `/tokdash` prefix before proxying; it is not a
 Tokdash option.
 
-Tailscale Serve is read-only for state-changing API actions. Serve preserves the tailnet
-hostname as `Host` and the browser sends an HTTPS origin, both of which fail Tokdash's
-loopback write gate. The Quota tab's "Refresh now" button (`GET /api/quota/refresh`) still
-works over Serve — it only polls providers' read-only usage endpoints, so it is a `GET` and
-is exempt from the write gate like any other read. The one opt-in exception is dashboard
-click-to-update: if you pin this Serve hostname in `TOKDASH_UPDATE_ORIGIN`, a browser
-enrolled with a `tokdash update-enroll` pairing code can start an update. See
-[`docs/SECURITY.md`](../SECURITY.md) ("The one authenticated-write exception").
+A Serve page opened from a signed-in user's device can make changes, just like a loopback
+page: change settings, give quota consent, and start a dashboard update. Serve adds a
+`Tailscale-User-Login` header naming the signed-in user to every request it forwards, and
+Tokdash treats that request as local when the header is present, the server is bound to
+loopback, and the page is this machine's own `https://<machine>.<tailnet>.ts.net` origin.
+That makes your tailnet ACLs the write boundary too: anyone they let reach this machine can
+make those changes, and so can any other app you serve under the same hostname, since its
+pages share the dashboard's origin. If you serve other apps there, give Tokdash its own HTTPS
+port instead (for example `tailscale serve --bg --https=8445 http://127.0.0.1:55423`, opened
+at `https://<machine>.<tailnet>.ts.net:8445/`): a different port is a different origin, so
+those apps can no longer write. Requests from tagged devices carry no user identity and
+stay read-only; for those, pin the Serve hostname in `TOKDASH_UPDATE_ORIGIN` and pair the
+browser with a `tokdash update-enroll` code to allow updates alone. To make Serve read-only
+for everyone, set `TOKDASH_TAILNET_WRITES=0` on the service. See
+[`docs/SECURITY.md`](../SECURITY.md) for the full model.
 
 If onboarding creates the Serve rule, it records the matching teardown command in
 `install.json`; `tokdash uninstall` removes that specific `/tokdash` rule without resetting
@@ -367,7 +375,8 @@ options:
 - **LocalTunnel** and similar free tunnel services — public URL, no authentication.
 
 Writes still fail through all of them — they preserve the external `Host`/`Origin`, which
-fail the write gate — so the exposure is read-only. But the read side is your complete
+fail the write gate, and Funnel requests carry no Tailscale user identity — so the exposure
+is read-only. But the read side is your complete
 session names, project info, usage history, costs, and quota, open to anyone with the URL.
 If a tunnel service offers edge authentication (for example ngrok with OAuth or basic auth
 configured), it becomes an
@@ -380,27 +389,29 @@ Every state-changing request (`POST`/`PUT`/`PATCH`/`DELETE`) must clear all four
 Tokdash's write gate:
 
 1. the server is bound to loopback;
-2. the `Host` header is a recognized loopback address;
-3. any `Origin`/`Referer`, if present, is a loopback HTTP origin (an absent
-   `Origin`/`Referer` does not fail this check — the token below is what stops
-   header-less cross-site form posts);
+2. the `Host` header is a recognized loopback address, or a Tailscale Serve request from a
+   signed-in user (a `<machine>.<tailnet>.ts.net` `Host` plus the `Tailscale-User-Login`
+   header Serve sets, and no `Tailscale-Funnel-Request` marker);
+3. any `Origin`/`Referer`, if present, is that page's own origin: a loopback HTTP origin, or
+   `https://` plus the Serve `Host` (an absent `Origin`/`Referer` does not fail this check —
+   the token below is what stops header-less cross-site form posts);
 4. the request carries the valid per-process `X-Tokdash-Token`.
 
-With the header-preserving configurations in this guide, a browser on any external
-hostname — Cloudflare, Caddy, nginx, ngrok, Funnel, LocalTunnel, Tailscale Serve — sends
-that external origin, which fails check 3, and the external `Host` fails check 2
-independently. A non-loopback bind fails check 1 before any header is consulted. The token
-endpoint (`GET /api/csrf-token`) is itself loopback-gated, so a remote browser cannot mint
-a token.
+With the header-preserving configurations in this guide, a browser on any other external
+hostname — Cloudflare, Caddy, nginx, ngrok, Funnel, LocalTunnel — sends that external
+origin, which fails check 3, and the external `Host` fails check 2 independently. A
+non-loopback bind fails check 1 before any header is consulted. The token endpoint
+(`GET /api/csrf-token`) applies checks 1–3, so those browsers cannot mint a token.
 
 These guarantees flip only if a proxy rewrites `Host` to a loopback address **and** either
 rewrites `Origin`/`Referer` to a loopback origin or removes them entirely: checks 2 and 3
 then pass, `/api/csrf-token` becomes reachable, and the unauthenticated API becomes
 writable from the network. Stripping `Origin`/`Referer` alone is not enough — the external
 `Host` still fails check 2. Header preservation is therefore a hard requirement for every
-gateway recipe above. SSH forwarding
-is the one write-capable method by design — the forward preserves a genuine loopback
-`Host`, and SSH itself is the authentication layer. See
+gateway recipe above. SSH forwarding and Tailscale Serve are write-capable by design: the SSH
+forward preserves a genuine loopback `Host` and SSH is the authentication layer, while Serve
+names the signed-in tailnet user in a header that only tailscaled can set on a loopback
+socket. See
 [`SECURITY.md`](../SECURITY.md) for the complete write-protection model.
 
 ## Combine several Tokdash servers

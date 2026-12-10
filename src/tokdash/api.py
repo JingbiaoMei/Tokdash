@@ -7,6 +7,7 @@ import json
 import logging
 import math
 import os
+import re
 import secrets
 import sqlite3
 import threading
@@ -807,12 +808,13 @@ app.add_middleware(BasePathMiddleware, base_paths=SUPPORTED_BASE_PATHS)
 # --- Local write protection (Phase 0a) -------------------------------------------
 # The local API is unauthenticated, so every state-changing request must clear a gate
 # before it reaches a handler: the server must be bound to loopback, the Host (and any
-# Origin/Referer) must be a loopback address, and a per-process token must match. This
-# blocks CSRF from a page the user visits AND writes arriving through Tailscale Serve
-# (which forwards from 127.0.0.1 but carries the tailnet hostname as Host and an https
-# Origin — both rejected). An `ssh -L` forward to localhost is deliberately different: it
-# preserves a loopback Host, so the SSH-authenticated user keeps write access by design
-# (SSH itself is the auth layer). It fails closed: an unknown bind is treated as non-loopback.
+# Origin/Referer) must be a local page's, and a per-process token must match. This
+# blocks CSRF from a page the user visits. Two forwards count as local, each because
+# something else already authenticated the user: an `ssh -L` forward keeps a loopback
+# Host (SSH is the auth layer), and a Tailscale Serve request from a signed-in tailnet
+# user is local for its own https://<machine>.<tailnet>.ts.net page (the tailnet is the
+# auth layer; see _tailnet_local_origin). It fails closed: an unknown bind is treated
+# as non-loopback.
 #
 # The token is intentionally per-process. With uvicorn --workers, each worker has its own
 # token; the dashboard fetches /api/csrf-token immediately before a write and browsers usually
@@ -877,9 +879,84 @@ def _origin_allowlist(port: int) -> "set[str]":
     return allow
 
 
-def _origin_value(url: str) -> str:
-    from urllib.parse import urlsplit
+# --- Tailscale Serve counts as local ---------------------------------------------
+# A browser that reaches this loopback-bound daemon through Tailscale Serve gets the
+# loopback page's write access. Three facts must hold together:
+#   * Host is a MagicDNS machine name, <machine>.<tailnet>.ts.net[:port]. Only a local
+#     process (already trusted) or tailscaled's Serve proxy can put one on a 127.0.0.1
+#     socket, which is why the loopback bind stays mandatory: on 0.0.0.0 anyone on the
+#     network could send this Host.
+#   * tailscaled vouches for a signed-in tailnet user: Serve sets Tailscale-User-Login
+#     and drops any copy the client sent. Funnel requests come from the public internet
+#     and never carry it (Funnel also marks them Tailscale-Funnel-Request), and neither
+#     do requests from tagged devices, so both stay read-only.
+#   * Origin/Referer, when present, are exactly https://<that Host>. The same-tailnet
+#     CORS grant for reads (TailnetCORSMiddleware) must not let another machine's
+#     dashboard read this daemon's write token.
+# TOKDASH_TAILNET_WRITES=0 turns this off and restores the loopback-only gate.
+_TAILNET_LOGIN_HEADER = "tailscale-user-login"
+_TAILNET_FUNNEL_HEADER = "tailscale-funnel-request"
+_DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
+
+def _tailnet_writes_enabled() -> bool:
+    return os.environ.get("TOKDASH_TAILNET_WRITES", "").strip().lower() not in {"0", "false", "no", "off"}
+
+
+def _tailnet_local_origin(headers) -> Optional[str]:
+    """The https origin this Tailscale Serve request is a local page of, or None."""
+    if not _tailnet_writes_enabled():
+        return None
+    if not (headers.get(_TAILNET_LOGIN_HEADER) or "").strip():
+        return None
+    if headers.get(_TAILNET_FUNNEL_HEADER) is not None:
+        return None
+    host = (headers.get("host") or "").strip().lower()
+    try:
+        parts = urlsplit(f"//{host}")
+        hostname = parts.hostname
+        port = parts.port  # validates malformed and out-of-range ports
+    except ValueError:
+        return None
+    if (
+        not hostname
+        or parts.username is not None
+        or parts.password is not None
+        or parts.path
+        or parts.query
+        or parts.fragment
+        or _tailnet_dns_suffix(hostname) is None
+        or not all(_DNS_LABEL.fullmatch(label) for label in hostname.split("."))
+    ):
+        return None
+    # Browsers leave the default port out of Origin, whatever the Host spelled.
+    return f"https://{hostname}" if port in (None, 443) else f"https://{hostname}:{port}"
+
+
+def _local_origin_allowlist(headers, port: int) -> Optional["set[str]"]:
+    """The Origin/Referer values a local page sends, or None for a non-local Host.
+
+    A loopback Host keeps the http loopback origins; a vouched-for Tailscale Serve Host
+    admits only its own https origin.
+    """
+    host = (headers.get("host") or "").strip().lower()
+    if host in _host_allowlist(port):
+        return _origin_allowlist(port)
+    tailnet_origin = _tailnet_local_origin(headers)
+    return {tailnet_origin} if tailnet_origin else None
+
+
+def _tailnet_page_request(headers) -> bool:
+    """A loopback-bound daemon's own Tailscale Serve page, read or write (token aside)."""
+    origin = _tailnet_local_origin(headers)
+    return (
+        origin is not None
+        and _is_loopback(_effective_bind())
+        and _origin_denied(headers, {origin}) is None
+    )
+
+
+def _origin_value(url: str) -> str:
     try:
         parts = urlsplit(url)
     except ValueError:
@@ -919,11 +996,10 @@ def mutation_denied_reason(
     if not _is_loopback(bind):
         return "Tokdash is not bound to loopback; write endpoints are disabled. Bind 127.0.0.1 to make changes."
     port = port if port is not None else _effective_port()
-    allow = _host_allowlist(port)
-    host = (headers.get("host") or "").strip().lower()
-    if host not in allow:
-        return "Host header is not a recognized loopback address."
-    cross = _origin_denied(headers, _origin_allowlist(port))
+    origin_allow = _local_origin_allowlist(headers, port)
+    if origin_allow is None:
+        return "Host header is not a recognized loopback or tailnet address."
+    cross = _origin_denied(headers, origin_allow)
     if cross:
         return cross
     token = headers.get("x-tokdash-token", "")
@@ -939,14 +1015,15 @@ def mutation_denied_reason(
 
 
 # --- Dashboard self-update: the ONE remote-authorized exception (§5, proposed §15) ---
-# Everything said above about loopback-only writes still holds for the entire API. The
+# Everything said above about local-only writes still holds for the entire API. The
 # exception is exactly two paths — operator enrollment and update start — and it is
 # granted only when an EXACT configured HTTPS origin matches Host (and Origin, when the
 # browser sent one), plus an enrolled operator session with a per-session CSRF token on
 # the update start itself. The browser can never supply shell text, executables, package
 # names, indexes, or flags; it can only trigger the fixed self-update of the managed
 # installation this server owns (eligibility is re-checked in the handler). Token
-# issuance (/api/csrf-token) and every other write endpoint stay loopback-only.
+# issuance (/api/csrf-token) and every other write endpoint stay on the local gate
+# (loopback, ssh -L, or a signed-in Tailscale Serve page).
 
 _UPDATE_ENROLL_PATH = "/api/update/enroll"
 _UPDATE_START_PATH = "/api/update/start"
@@ -3004,13 +3081,13 @@ async def get_csrf_token(request: Request) -> Dict[str, str]:
     # X-Tokdash-Token. The default CORS regex permits any localhost *port*, so we cannot
     # rely on same-origin policy alone to keep the token secret — we apply the same
     # Host + Origin allowlist as the write gate, plus require a loopback bind. A page on
-    # another localhost port (or a non-loopback exposure) therefore cannot read it.
-    port = _effective_port()
-    host = (request.headers.get("host") or "").strip().lower()
+    # another localhost port, another tailnet machine, or a non-loopback exposure
+    # therefore cannot read it.
+    origin_allow = _local_origin_allowlist(request.headers, _effective_port())
     if (
         not _is_loopback(_effective_bind())
-        or host not in _host_allowlist(port)
-        or _origin_denied(request.headers, _origin_allowlist(port))
+        or origin_allow is None
+        or _origin_denied(request.headers, origin_allow)
     ):
         raise HTTPException(status_code=403, detail="unavailable")
     return {"token": _CSRF_TOKEN}
@@ -3030,9 +3107,10 @@ def _update_request_class(request: Request) -> str:
 
     host = (request.headers.get("host") or "").strip().lower()
     port = _effective_port()
-    if host in _host_allowlist(port):
-        # Same physical machine (or an ssh -L forward, which by design keeps the
-        # loopback Host). Writes still need the token via the write gate.
+    if host in _host_allowlist(port) or _tailnet_page_request(request.headers):
+        # Same physical machine, an ssh -L forward (which by design keeps the loopback
+        # Host), or a signed-in tailnet user through Tailscale Serve. Writes still need
+        # the token via the write gate.
         if request.method.upper() not in _MUTATING_METHODS or _request_is_loopback_write(request):
             return "local"
         return "other"
@@ -3062,6 +3140,9 @@ def update_capability(request: Request, want_csrf: bool = False) -> Dict[str, An
     if plane == "other":
         raise HTTPException(status_code=403, detail="unavailable")
     payload = update_control.capability(__version__)
+    # The page cannot tell from its own hostname whether Serve vouched for it, so the
+    # server says which write path it will accept: the loopback token or enrollment.
+    payload["plane"] = plane
     token = request.cookies.get(update_auth.SESSION_COOKIE)
     payload["enrolled"] = bool(update_auth.validate_session(token))
     # The plane classification is Host/Origin-based, and those headers belong to

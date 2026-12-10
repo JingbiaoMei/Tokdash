@@ -6,6 +6,37 @@ Win32 `Shell_NotifyIconW` interop. Both read the existing Tokdash HTTP API -
 they do not parse logs, calculate prices, scan credentials, or replace the
 web dashboard.
 
+## Install
+
+macOS 14 or newer:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/companion/install/install.sh | bash
+```
+
+Windows 11 x64 (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/companion/install/install.ps1 | iex
+```
+
+Both install only the companion, connect it to `http://127.0.0.1:55423`, verify
+the download's signature, and print where everything went and how to update or
+remove it. Add `--server URL` (`-Server URL` on Windows) to point a new install at
+another Tokdash server, or `--with-backend` on macOS to also set up the Tokdash
+server through `pipx install tokdash` and `tokdash setup`. Re-running upgrades in
+place and keeps settings and launch at login. The Microsoft Store build updates
+through the Store; the installer leaves it alone.
+
+Until the first signed companion release is published (1.1.0 predates signing),
+the installers stop and ask for `--allow-unverified` (`-AllowUnverified`), which
+checks the download against `SHA256SUMS` only, for example
+`curl -fsSL .../install.sh | bash -s -- --allow-unverified`.
+
+Direct-download builds can also update themselves from Settings > Updates once a
+signed release is available. Update checks are off until you turn them on.
+Details: [`docs/RELEASE.md`](docs/RELEASE.md#install-update-and-remove).
+
 ## Layout
 
 ```
@@ -23,7 +54,9 @@ companion/
   assets/               logo assets (PNG)
   macos/                SwiftUI app + tests (built on the MacBook via SSH)
   windows/              C#/WPF app + tests (built on Windows via PowerShell)
-  scripts/              version checks and native release packaging
+  scripts/              version checks, native release packaging, update signing
+  install/              one-line installers (install.sh for macOS, install.ps1 for Windows)
+  update-signing/       trusted update-signing public keys + a TEST-ONLY vector
   VERSION               companion release version (independent of Python)
 ```
 
@@ -54,7 +87,9 @@ host. See `docs/IMPLEMENTATION_SPEC.md` §10.
 ## Out of scope
 
 Electron, Tauri, webview, telemetry, credential scanning, third-party UI
-frameworks. The companion is a read-only client.
+frameworks, installing or updating the Tokdash server. The companion is a
+read-only client; the only thing it ever installs is a signed update of itself,
+when the user asks.
 
 ## Status
 

@@ -318,10 +318,13 @@ checklist and signing decision remain release gates.
 ## 12. Update checking (added after MVP)
 
 Both companions check whether a newer companion build has been published, and
-say so. They never download or install one: releases are unsigned, so the only
-action offered is opening the release page in the browser. This is distinct from
-§8's "automatic Tokdash installation, startup, upgrade, or repair", which is
-about the Tokdash *server* and remains out of scope.
+say so. The check itself never downloads or installs anything: the actions it
+offers are opening the release page and, for a signed release in a
+direct-download build, the explicit **Install and restart** of §13. This is
+distinct from §8's "automatic Tokdash installation, startup, upgrade, or
+repair", which is about the Tokdash *server*: the companion's version, channel,
+and update path are independent of the server's, and the companion never
+updates the server.
 
 ### Source
 
@@ -378,10 +381,17 @@ the parsed numeric version, so no server-supplied text ever reaches the browser.
 
 ### Persisted settings
 
-`automaticUpdateChecks`, `lastUpdateCheckAt`, `availableUpdateVersion`,
-`availableUpdateURL`, `skippedUpdateVersion`. All optional in the settings file,
-so a pre-0.1.5 settings file decodes with the feature off and every existing
-preference intact.
+`updateCheckConsent` (macOS; `UpdateCheckConsent` on Windows),
+`lastUpdateCheckAt`, `availableUpdateVersion`, `availableUpdateURL`,
+`skippedUpdateVersion`. All optional in the settings file, so an older settings
+file decodes with the feature off and every existing preference intact.
+
+The consent is stored under that key, not under the original
+`automaticUpdateChecks` / `AutomaticUpdateChecks`, on purpose: 1.1.0 defaulted
+that key to on and wrote it as `true` into every settings file, so its value is
+not evidence of consent. It is ignored, and every user is asked again (default
+off), restoring the opt-in contract above. The in-memory property keeps its old
+name.
 
 ### Files
 
@@ -393,3 +403,95 @@ preference intact.
 The pure helpers (tag parsing, numeric comparison, release selection, URL
 validation, throttle) are pinned to the same cases in both suites so the two
 platforms cannot drift on which release they would offer.
+
+## 13. Companion self-update (added in 1.2.0)
+
+A direct-download companion (macOS app from the DMG, Windows portable ZIP) can
+replace itself with a newer signed release. It is a user action, never
+automatic: when §12 knows a newer version, Settings > Updates shows **Install
+and restart** beside **View update**.
+
+### Eligibility (decided at runtime)
+
+| Platform | Install offered only when |
+|---|---|
+| Windows | not running from an MSIX package (`PackagedApp.IsPackaged`); a single-file portable build (no `TokdashCompanion.dll` beside the exe); the folder is writable; a key is compiled in |
+| macOS | running from an installed `.app` that is not App-Translocated and not on a read-only volume (a mounted DMG); the parent folder is writable; a key is compiled in |
+
+A Store install never self-updates and never offers to switch to the GitHub
+build; the Store remains its only update channel. Otherwise the release link
+stays and the reason is shown.
+
+### Trust
+
+The release must carry `<asset>` and `<asset>.sig` with the exact names
+`Tokdash-Companion-<ver>-windows-x64[-suffix].zip` /
+`Tokdash-Companion-<ver>-macos-universal[-suffix].dmg`, at most 400 MB. The
+download URL is rebuilt from the parsed version and the asset name
+(`https://github.com/JingbiaoMei/Tokdash/releases/download/companion-v<ver>/<name>`),
+HTTPS only, redirects to HTTPS only. The signature is ECDSA P-256 / SHA-256 over
+the whole file, DER as `openssl dgst -sha256 -sign` writes it, verified with
+CryptoKit / `System.Security.Cryptography` against the SubjectPublicKeyInfo keys
+generated into `SelfUpdate.swift` / `SelfUpdate.cs` from
+`companion/update-signing/public-keys.pem` (any listed key may verify, so the key
+can rotate). The unpacked app must then carry the expected bundle identifier
+(macOS) and report exactly the release version (both).
+
+Because the app downloads the file itself, macOS adds no quarantine attribute and
+Windows no Mark of the Web, so Gatekeeper and SmartScreen do not assess it; the
+signature check replaces that assessment.
+
+### Swap, handoff, rollback
+
+1. Stage beside the running copy on the same volume: Windows unpacks into
+   `<installDir>\.tokdash-update\`; macOS mounts the DMG read-only, copies the app
+   with `ditto` to a hidden sibling `.TokdashCompanion.update-<ver>.app`, and
+   detaches.
+2. Write `pending.json` (Windows `%LOCALAPPDATA%\TokdashCompanion\Updates`, macOS
+   `~/Library/Caches/TokdashCompanion/Updates`) describing the swap, then swap:
+   Windows renames each shipped file to `<name>.tokdash-old` and moves the new one
+   in, the running exe last (renaming a running image is allowed); macOS swaps the
+   two bundles atomically with `renamex_np(RENAME_SWAP)`.
+3. Start the new copy from the same path with
+   `--tokdash-update-handoff <old pid> <32-hex token>`. The new instance writes
+   `ready-<token>` in that state directory first thing at startup (on Windows
+   before the single-instance check), then waits up to 15 s for the old process
+   to exit. The
+   old instance waits up to 30 s for that marker and then quits. This argument
+   protocol must stay stable across versions.
+4. If the new copy exits, never confirms, or cannot start, the old instance stops
+   it and restores every file (backups back in place, files the update added
+   removed), then reports the failure. A failure before the swap leaves the
+   install untouched.
+5. At every start, a non-Store build reads `pending.json`. If it is now the new
+   version, it deletes the old copy and the record (finalize). If it is still the
+   old version, the update did not complete (crash, power loss): Windows restores
+   any files already swapped; on macOS, whose swap is one atomic step, the staged
+   copy is discarded.
+
+Settings live outside the app and are never touched. Launch at login keeps
+working because the path is unchanged; on macOS the SMAppService registration is
+re-checked after an update.
+
+### Files
+
+| Platform | Implementation | Tests |
+|---|---|---|
+| macOS | `SelfUpdate.swift` | `SelfUpdateTests.swift` |
+| Windows | `SelfUpdate.cs`, `CompanionStore.SelfUpdate.cs` | `SelfUpdateTests.cs` |
+| Both | `companion/update-signing/`, `companion/scripts/update_signing.py`, `sign_update_assets.sh` | `tests/companion/test_companion_self_update.py` |
+
+Both native suites verify the same openssl-made test vector
+(`companion/update-signing/test-vector.json`, TEST-ONLY key). Key provisioning
+and rotation: [`RELEASE.md`](RELEASE.md#update-signing).
+
+### Why not Sparkle / Velopack
+
+Sparkle (macOS) and Velopack/WinSparkle (Windows) solve the same problem with an
+appcast, EdDSA signatures, and delta updates, but each adds a third-party
+dependency to a release that has none, needs its own feed hosting, and comes in
+two unrelated designs for the two platforms. The companion's needs are narrow
+(one asset per platform from GitHub Releases, user-initiated), so this is a
+small shared design on platform crypto. Moving to Sparkle becomes worthwhile
+with Developer ID signing and notarization, when its installer helper and
+signed-update checks align with Gatekeeper.

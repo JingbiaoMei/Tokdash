@@ -1,0 +1,16 @@
+{
+  "job": {
+    "id": "20261210091500-a1b2c3",
+    "host": "wsl",
+    "trigger": "companion",
+    "from_version": "2.7.8",
+    "to_version": "2.7.9",
+    "phase": "failed",
+    "failed_phase": "starting",
+    "message": "The new version did not answer its readiness probe. The previous version was restored.",
+    "result_version": null,
+    "created_at": "2026-12-10T09:15:00Z",
+    "updated_at": "2026-12-10T09:17:30Z",
+    "terminal": true
+  }
+}

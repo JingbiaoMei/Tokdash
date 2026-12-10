@@ -1,0 +1,26 @@
+{
+  "eligible": true,
+  "reason": null,
+  "method": "pipx",
+  "current": "2.7.8",
+  "target": "2.7.9",
+  "update_check_enabled": true,
+  "remote_updates_enabled": false,
+  "manual_command": "tokdash update",
+  "latest_job": {
+    "id": "20261210091500-d4e5f6",
+    "host": "wsl",
+    "trigger": "cli",
+    "from_version": "2.7.8",
+    "to_version": "2.7.9",
+    "phase": "installing",
+    "failed_phase": null,
+    "message": null,
+    "result_version": null,
+    "created_at": "2026-12-10T09:15:00Z",
+    "updated_at": "2026-12-10T09:15:20Z",
+    "terminal": false
+  },
+  "plane": "local",
+  "enrolled": false
+}

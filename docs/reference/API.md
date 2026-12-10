@@ -213,6 +213,80 @@ overrides saved consent.
 
 ---
 
+## Update endpoints (`/api/update/*`)
+
+The click-to-update control plane used by the dashboard's update popover and by the native
+companion's Settings -> Server update (`companion/contract/COMPANION_API.md`). Eligibility,
+the shared update lock, the isolated helper and the journal are described in
+[`ONBOARDING.md`](../guides/ONBOARDING.md#dashboard-updates-click-to-update); the
+authorization chains in [`SECURITY.md`](../SECURITY.md#the-one-authenticated-write-exception-dashboard-click-to-update).
+A server older than these endpoints answers `404`; clients then offer `tokdash update`.
+
+**`GET /api/update/capability`** - read-only. `403` unless the caller is on the local plane
+(loopback, `ssh -L`, or a signed-in Tailscale Serve page) or reaches the pinned
+`TOKDASH_UPDATE_ORIGIN`.
+
+```json
+{
+  "eligible": true, "reason": null, "method": "pipx",
+  "current": "2.7.8", "target": "2.7.9",
+  "update_check_enabled": true, "remote_updates_enabled": false,
+  "manual_command": "tokdash update",
+  "latest_job": null,
+  "plane": "local", "enrolled": false
+}
+```
+
+`target` is `null` when update checks are off or nothing newer exists. `plane` is `local`
+(write with `X-Tokdash-Token`) or `remote` (write with the paired session + CSRF header).
+`latest_job` is `null` for a remote caller without a session. `?want_csrf=1` from an
+enrolled remote caller rotates and returns a fresh `csrf`, which changes server state; the
+companion never sends it.
+
+**`POST /api/update/enroll`** - remote plane only. Body `{"code": "<pairing code>"}` from
+`tokdash update-enroll`. `200 {"csrf", "expires_at"}` plus a `Secure`, `HttpOnly`,
+`SameSite=Lax` `tokdash_update_session` cookie; `403` for a wrong or expired code (the code
+is consumed either way), `429` while enrollment is rate-limited.
+
+**`POST /api/update/start`** - body `{"version": "<target>", "client": "companion"}`.
+`version` must equal the current `target`. `client` is optional and only labels the job's
+`trigger`: `"companion"` records `companion`, anything else `dashboard` (the CLI records
+`cli`). Local plane: write gate plus `X-Tokdash-Token`. Remote plane: session cookie plus
+`X-Tokdash-Csrf`.
+
+| Status | Body | Meaning |
+|---|---|---|
+| `202` | `{"job": {...}, "attached": false}` | job admitted, updater launched |
+| `200` | `{"job": {...}, "attached": true}` | an update was already running (CLI, dashboard or companion); this request joined it |
+| `400` | `{"detail"}` | target missing, not newer, or not the available release |
+| `403` | `{"detail", "manual_command"}` | this installation is not eligible (`manual_command` is `tokdash update`) |
+| `403` | `{"detail": "unavailable"}` or a write-gate reason | the caller is not authorized |
+| `500` | `{"detail", "manual_command"}` | the updater could not be launched; nothing was changed |
+
+The accepted update stops this server moments later, so the response can be lost; the job is
+durable and `GET /api/update/capability` reports it as `latest_job`.
+
+**`GET /api/update/status?job=<id>`** - `{"job": {...}}` (or `{"job": null}` for an unknown id;
+without `job`, the newest job). Remote callers need the session cookie.
+
+A job (`latest_job`, `job`) is the sanitized journal record:
+
+```json
+{
+  "id": "20261210091500-a1b2c3", "host": "wsl", "trigger": "companion",
+  "from_version": "2.7.8", "to_version": "2.7.9",
+  "phase": "installing", "failed_phase": null, "message": null, "result_version": null,
+  "created_at": "2026-12-10T09:15:00Z", "updated_at": "2026-12-10T09:15:20Z",
+  "terminal": false
+}
+```
+
+`phase` runs `accepted` -> `preflight` -> `stopping` -> `backing_up` -> `installing` ->
+`starting` -> `ready` -> `succeeded`, or ends in `failed` with `failed_phase` and `message`.
+A job whose heartbeat stops is reconciled to `failed` (`failed_phase: "interrupted"`).
+
+---
+
 ## `GET /api/quota`
 
 Returns current subscription quota state. This route never performs provider network I/O; it reads the local `quota_snapshots` table (and local plan/tier metadata). Session files are not scanned here — the background poller ingests them. Provider API polling is default-off and happens only through `GET /api/quota/refresh`, the background poller after consent, or `tokdash quota poll`.

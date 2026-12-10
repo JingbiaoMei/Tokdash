@@ -1,0 +1,4 @@
+{
+  "detail": "No setup manifest (install.json) found, so this install is not setup-managed.",
+  "manual_command": "tokdash update"
+}

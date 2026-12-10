@@ -85,6 +85,20 @@ Serve page of a signed-in user, uses the ordinary write path (`X-Tokdash-Token`)
 pairing chain is for other origins, such as a custom reverse proxy, a tagged device, or a
 deployment with `TOKDASH_TAILNET_WRITES=0`.
 
+**Native clients.** The companion app's Settings -> Server update drives these same two
+chains; no server path exists for it alone, and its requests carry no `Origin` (an absent
+`Origin` is judged as above: the token or the session decides). On the local plane it is a
+local process like any other, or a signed-in tailnet user's device through Serve: it reads
+`GET /api/csrf-token` right before the user's click and sends `X-Tokdash-Token`, which is
+what `curl` on that machine can already do. The token keeps browser pages out; it was never
+a barrier to local processes. On the remote plane it redeems a code from
+`tokdash update-enroll` at `POST /api/update/enroll` exactly as a browser does. `HttpOnly`
+and `SameSite` exist to protect a browser's cookie from page scripts and cross-site
+requests; a native client has neither, and keeps the equivalent guarantee by holding the
+session value and the CSRF token in process memory only (never on disk), sending them only
+over HTTPS to the origin that issued them. The optional `client` field on
+`/api/update/start` only labels the job's `trigger`; it grants nothing.
+
 For setup commands and a comparison of remote-access methods, see
 [`REMOTE_ACCESS.md`](guides/REMOTE_ACCESS.md). Prefer `ssh -L` forwarding, Tailscale Serve,
 or Cloudflare Tunnel protected by Cloudflare Access over a non-loopback bind.

@@ -147,6 +147,11 @@ _SESSION_FILE_PARSER_VERSIONS = {
     # 4: a compaction request no token_count carries is its own turn (issue #222).
     # 5: stream compressed archives with the same fallback session identity.
     # 6: turns carry _prompt_ms, so a session's first turn is timed from its prompt.
+    #    Turns may also carry _context_window (the request's recorded
+    #    model_context_window). That field is additive and optional -- a row
+    #    without it reads as "no recorded window" -- so it rides on version 6
+    #    rather than forcing every stored Codex session to be reparsed: rows
+    #    gain it as their files are next parsed.
     "_parse_codex_session_file": 6,
     # 2: turns carry _stream_id so subagents are timed separately from the main agent.
     # 3: streaming snapshots collapse per claude_usage_supersedes rather than
@@ -568,6 +573,29 @@ def _is_codex_guardian_session(meta_payload: Dict[str, Any]) -> bool:
         return False
     subagent = source.get("subagent")
     return isinstance(subagent, dict) and subagent.get("other") == "guardian"
+
+
+# A recorded context window outside this range is a corrupt value, not a model.
+_MAX_RECORDED_CONTEXT_WINDOW = 10_000_000
+
+
+def recorded_context_window(value: Any) -> Optional[int]:
+    """A harness-recorded context window as a positive int, or None.
+
+    Only a window the harness wrote next to the usage counts (Codex's
+    ``model_context_window``); nothing here looks a model up. Bools, strings,
+    zero, negatives, fractions and implausibly large values are refused, so a
+    malformed line reads as "no recorded window" rather than a denominator.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, float):
+        if value != value or not value.is_integer():  # NaN or fractional
+            return None
+        value = int(value)
+    if not 0 < value <= _MAX_RECORDED_CONTEXT_WINDOW:
+        return None
+    return int(value)
 
 
 def _include_codex_review_sessions(include_review_sessions: Optional[bool]) -> bool:
@@ -1288,6 +1316,7 @@ def _public_turns(turns: Iterable[Dict[str, Any]]) -> list[Dict[str, Any]]:
             row['turn_key'] = key if '/' not in key and '\\' not in key else None
         row["stream_id"] = row.pop("_stream_id", "main")
         row.pop("_prompt_ms", None)
+        row.pop("_context_window", None)
         row.pop("_done_ms", None)
         row.pop("_tool", None)
         row.pop("_bill", None)
@@ -2122,6 +2151,13 @@ def _parse_codex_session_file(path_str: str, _mtime_ns: int, _size: int, _pricin
                 # Placeholder, not an explicit gpt-5.3-codex selection — only
                 # these rows may be backfilled to the file's first real model.
                 turn["_model_placeholder"] = True
+            # The window Codex itself ran this request against, kept beside the
+            # usage it qualifies so the Report's context-use figure divides by a
+            # recorded number rather than an advertised one. Private: stripped
+            # from /api/session output with the other underscore fields.
+            context_window = recorded_context_window(info.get("model_context_window"))
+            if context_window is not None:
+                turn["_context_window"] = context_window
             turn["_event_key"] = event_key or f"{session_path}:{line_no}"
             turns.append(turn)
             if association is not None:

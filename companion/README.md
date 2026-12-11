@@ -28,13 +28,14 @@ server through `pipx install tokdash` and `tokdash setup`. Re-running upgrades i
 place and keeps settings and launch at login. The Microsoft Store build updates
 through the Store; the installer leaves it alone.
 
-Until the first signed companion release is published (1.1.0 predates signing),
-the installers stop and ask for `--allow-unverified` (`-AllowUnverified`), which
-checks the download against `SHA256SUMS` only, for example
-`curl -fsSL .../install.sh | bash -s -- --allow-unverified`.
+Releases from 1.2.0 on are signed. An older release, such as 1.1.0, has no
+signature, so installing it with `--version` needs `--allow-unverified`
+(`-AllowUnverified`), which checks the download against `SHA256SUMS` only, for
+example `curl -fsSL .../install.sh | bash -s -- --version 1.1.0 --allow-unverified`.
 
-Direct-download builds can also update themselves from Settings > Updates once a
-signed release is available. Update checks are off until you turn them on.
+Direct-download builds from 1.2.0 on update themselves from Settings > Updates >
+**Install and restart**; 1.1.0 has no updater, so move off it once by hand or with
+the installer. Update checks are off until you turn them on.
 Details: [`docs/RELEASE.md`](docs/RELEASE.md#install-update-and-remove).
 
 ## Layout

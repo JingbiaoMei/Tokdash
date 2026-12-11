@@ -278,6 +278,25 @@ a compact, read-only view of the Tokdash service without the dashboard open.
 a universal DMG (`arm64` + `x86_64`, macOS 14+) and a self-contained portable ZIP
 (`x64`, Windows 11; Windows on Arm via x64 emulation).
 
+**One-line install** (it also upgrades an existing copy in place):
+
+macOS:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/companion/install/install.sh | bash
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/companion/install/install.ps1 | iex
+```
+
+Both check the download's update signature before installing, keep your
+settings, and leave a Microsoft Store install alone. From 1.2.0 on, a
+direct-download copy also updates itself from **Settings → Updates → Install and
+restart**.
+
 <details>
 <summary>What it shows, and how setup works</summary>
 
@@ -285,20 +304,23 @@ a universal DMG (`arm64` + `x86_64`, macOS 14+) and a self-contained portable ZI
 - Combined totals and server-grouped quota from multiple Tokdash endpoints
 - Codex, Claude, Kimi, MiniMax, Antigravity, Grok, and Z.ai quota windows
 - Relative reset times and optional low-quota notifications
-- System language detection plus English, Simplified Chinese, Japanese, Korean, Spanish, and Portuguese
+- English or Simplified Chinese, following the system language by default
 - No telemetry, credential discovery, port scanning, or direct log parsing
 
 Setup: run **Tokdash 1.5.2 or newer** ([Install & run](#install--run)), install the
 companion, and it connects to `http://127.0.0.1:55423` by default — its settings
 let you add, test, name, or remove explicit endpoints, including private Tailscale
-Serve URLs. The companion only contacts the endpoints you configure; low-quota
-notifications and launch at login are opt-in.
+Serve URLs. The companion contacts only the endpoints you configure, plus GitHub's
+public releases when you check for or install a companion update. Automatic update
+checks, low-quota notifications and launch at login are opt-in.
 
 > [!WARNING]
 > The GitHub Releases binaries are **unsigned**. macOS Gatekeeper and Windows
 > SmartScreen will show an unknown-publisher warning. Download only from this
 > repository, verify the included `SHA256SUMS`, and continue only if you trust
-> the release. The Microsoft Store build is signed by Microsoft and is not
+> the release. The in-app updater and the one-line installers check every
+> download against the project's own update signature before installing it.
+> The Microsoft Store build is signed by Microsoft and is not
 > affected; macOS signing and notarization are planned for a later release.
 
 Checksum, update, and removal instructions live in the

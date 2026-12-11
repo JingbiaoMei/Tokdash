@@ -257,6 +257,22 @@ macOS のメニューバーアプリ、Windows の通知領域アプリとして
 
 **直接ダウンロード** — [最新の Companion リリース](https://github.com/JingbiaoMei/Tokdash/releases?q=companion-v): ユニバーサル DMG（`arm64` + `x86_64`、macOS 14 以降）と、自己完結型のポータブル ZIP（`x64`、Windows 11。Windows on Arm は x64 エミュレーションで利用可能）。
 
+**ワンライナーでインストール**（既存のコピーはその場でアップグレードされます）:
+
+macOS:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/companion/install/install.sh | bash
+```
+
+Windows（PowerShell）:
+
+```powershell
+irm https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/companion/install/install.ps1 | iex
+```
+
+どちらもインストール前にダウンロードの更新署名を検証し、設定を保持し、Microsoft Store 版には手を加えません。1.2.0 以降、直接ダウンロード版は **Settings → Updates → Install and restart** から自身を更新することもできます。
+
 <details>
 <summary>表示内容とセットアップの流れ</summary>
 
@@ -264,13 +280,13 @@ macOS のメニューバーアプリ、Windows の通知領域アプリとして
 - 複数の Tokdash エンドポイントからの統合合計とサーバー別グループのクォータ
 - Codex、Claude、Kimi、MiniMax、Antigravity、Grok、Z.ai のクォータウィンドウ
 - 相対リセット時間と任意の低クォータ通知
-- システム言語の自動検出、および English / 简体中文 / 日本語 / 한국어 / Español / Português
+- English または 简体中文（既定ではシステム言語に合わせる）
 - テレメトリなし、認証情報の探索なし、ポートスキャンなし、直接ログパースなし
 
-セットアップ: **Tokdash 1.5.2 以降**（[インストールと実行](#インストールと実行)）を起動し、Companion をインストールすると、デフォルトで `http://127.0.0.1:55423` に接続します — 設定で、プライベートな Tailscale Serve URL を含む明示的なエンドポイントの追加、テスト、名前付け、削除が行えます。Companion が通信するのは、あなたが設定したエンドポイントのみです。低クォータ通知とログイン時起動はどちらもオプトインです。
+セットアップ: **Tokdash 1.5.2 以降**（[インストールと実行](#インストールと実行)）を起動し、Companion をインストールすると、デフォルトで `http://127.0.0.1:55423` に接続します — 設定で、プライベートな Tailscale Serve URL を含む明示的なエンドポイントの追加、テスト、名前付け、削除が行えます。Companion が通信するのは、あなたが設定したエンドポイントと、Companion の更新を確認またはインストールするときの GitHub の公開リリースのみです。自動更新チェック、低クォータ通知、ログイン時起動はいずれもオプトインです。
 
 > [!WARNING]
-> GitHub Releases のバイナリは**未署名**です。macOS の Gatekeeper と Windows の SmartScreen が未知の発行元の警告を表示します。このリポジトリからのみダウンロードし、同梱の `SHA256SUMS` を検証して、リリースを信頼できる場合に限り続行してください。Microsoft Store ビルドは Microsoft による署名済みで影響を受けません。macOS の署名とノタリゼーションは今後のリリースで対応予定です。
+> GitHub Releases のバイナリは**未署名**です。macOS の Gatekeeper と Windows の SmartScreen が未知の発行元の警告を表示します。このリポジトリからのみダウンロードし、同梱の `SHA256SUMS` を検証して、リリースを信頼できる場合に限り続行してください。アプリ内アップデーターとワンライナーのインストーラーは、インストール前にすべてのダウンロードをプロジェクト独自の更新署名で検証します。Microsoft Store ビルドは Microsoft による署名済みで影響を受けません。macOS の署名とノタリゼーションは今後のリリースで対応予定です。
 
 チェックサム、更新、削除の手順については [companion リリースガイド](companion/docs/RELEASE.md) を参照してください。
 

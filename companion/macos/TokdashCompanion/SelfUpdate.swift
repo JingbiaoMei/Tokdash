@@ -22,6 +22,7 @@ import SwiftUI
 enum UpdateSignature {
     // BEGIN UPDATE-SIGNING KEYS - generated from companion/update-signing/public-keys.pem by companion/scripts/update_signing.py; do not edit by hand.
     static let trustedPublicKeys: [String] = [
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+1RYGuX1L2iEYTh+5heTHIbCA5g3LF8pZ+xs3n3kXWXtv6M/UDmIDg4fWuyOi1JjaxAOUBcMh9ut+JL1AOcbrA==",
     ]
     // END UPDATE-SIGNING KEYS
 

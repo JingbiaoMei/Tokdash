@@ -1,6 +1,6 @@
 {
-  "version": "2.0.49",
-  "lastUpdated": "2026-12-08T04:46:12Z",
+  "version": "2.0.50",
+  "lastUpdated": "2026-12-11T14:45:16Z",
   "note": "Comprehensive pricing database with all Moonshot, MiniMax, GLM, and OpenAI models from OpenRouter. Cache pricing estimated at 10% of input for cache_read, 100% of input for cache_write.",
   "aliases": {
     "Qwen/Qwen3.8-Flash-Next": "qwen3.8-flash",
@@ -2735,6 +2735,33 @@
       "unit": "per_million_tokens",
       "source": "openrouter.ai/qwen/qwen4-35b-a3b:tee"
     },
+    "qwen3.5-27b:tee": {
+      "provider": "qwen",
+      "input": 0.18,
+      "output": 1.5,
+      "cache_read": 0.045,
+      "cache_write": 0.18,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/qwen/qwen3.5-27b:tee"
+    },
+    "qwen3.6-27b:tee": {
+      "provider": "qwen",
+      "input": 0.249,
+      "output": 2.43,
+      "cache_read": 0.09462,
+      "cache_write": 0.249,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/qwen/qwen3.6-27b:tee"
+    },
+    "qwen3.8-27b:tee": {
+      "provider": "qwen",
+      "input": 0.06,
+      "output": 1.25,
+      "cache_read": 0.01632,
+      "cache_write": 0.06,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/qwen/qwen3.8-27b:tee"
+    },
     "_comment_meituan": "=== Meituan Models ===",
     "longcat-2.0": {
       "provider": "meituan",
@@ -3560,6 +3587,24 @@
       "unit": "per_million_tokens",
       "source": "openrouter.ai/google/gemma-4-26b-a4b-it:tee"
     },
+    "gemini-nano-banana-3": {
+      "provider": "google",
+      "input": 1.5,
+      "output": 7.5,
+      "cache_read": 0.375,
+      "cache_write": 1.5,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/google/gemini-nano-banana-3"
+    },
+    "gemma-4-31b-it:tee": {
+      "provider": "google",
+      "input": 0.096,
+      "output": 0.296,
+      "cache_read": 0.05664,
+      "cache_write": 0.096,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/google/gemma-4-31b-it:tee"
+    },
     "_comment_meta": "=== Meta Models ===",
     "llama-3.1-70b-instruct": {
       "provider": "meta",
@@ -3842,6 +3887,15 @@
       "cache_write": 1.0,
       "unit": "per_million_tokens",
       "source": "openrouter.ai/amazon/ergo-1.0"
+    },
+    "ergo-1.0:tee": {
+      "provider": "amazon",
+      "input": 0.765,
+      "output": 2.385,
+      "cache_read": 0.025628,
+      "cache_write": 0.765,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/amazon/ergo-1.0:tee"
     }
   }
 }

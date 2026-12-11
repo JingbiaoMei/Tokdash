@@ -130,15 +130,22 @@ def helper_sandbox(tmp_path: Path, monkeypatch):
         targets[copy] = renderer
     keys_file = root / helper.KEYS_FILE.relative_to(REPO_ROOT)
     keys_file.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(helper.KEYS_FILE, keys_file)
+    # Start from the committed explanatory text but no trusted key, so the tests below
+    # see a first provisioning whether or not the checkout already commits a real key.
+    keys_file.write_text(
+        helper.PEM_BLOCK.sub("", helper.KEYS_FILE.read_text(encoding="utf-8")).rstrip("\n") + "\n",
+        encoding="utf-8",
+    )
     monkeypatch.setattr(helper, "REPO_ROOT", root)
     monkeypatch.setattr(helper, "KEYS_FILE", keys_file)
     monkeypatch.setattr(helper, "EMBEDS", targets)
+    helper.sync([])
     return helper
 
 
 def test_add_embeds_the_key_everywhere_and_check_catches_drift(helper_sandbox, keypair):
     helper = helper_sandbox
+    title = helper.KEYS_FILE.read_text(encoding="utf-8").splitlines()[0]
     keys = helper.add(keypair["pub"])
     assert keys == [keypair["b64"]]
     assert helper.check() == []
@@ -147,7 +154,7 @@ def test_add_embeds_the_key_everywhere_and_check_catches_drift(helper_sandbox, k
         assert keypair["b64"] in path.read_text(encoding="utf-8")
     # Adding the same key again is a no-op; the explanatory text survives.
     assert helper.add(keypair["pub"]) == [keypair["b64"]]
-    assert "No key is provisioned yet" in helper.KEYS_FILE.read_text(encoding="utf-8")
+    assert title in helper.KEYS_FILE.read_text(encoding="utf-8")
 
     # Hand-editing one copy is caught.
     cs = next(p for p in helper.EMBEDS if p.suffix == ".cs")

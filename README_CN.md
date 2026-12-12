@@ -261,6 +261,24 @@ tokdash report --period week
 **直接下载** —— [最新 Companion Release](https://github.com/JingbiaoMei/Tokdash/releases?q=companion-v)：
 通用 DMG（`arm64` + `x86_64`，macOS 14+）与自包含便携 ZIP（`x64`，Windows 11；Windows on Arm 可通过 x64 模拟运行）。
 
+**一行命令安装**（已安装的副本会原地升级）：
+
+macOS：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/companion/install/install.sh | bash
+```
+
+Windows（PowerShell）：
+
+```powershell
+irm https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/companion/install/install.ps1 | iex
+```
+
+两条命令都会在安装前校验下载文件的更新签名，保留你的设置，并且不会改动
+Microsoft Store 安装的版本。从 1.2.0 起，直接下载的版本还可以在
+**设置 → 更新 → 安装并重启** 中自行更新。
+
 <details>
 <summary>它显示什么，以及如何设置</summary>
 
@@ -268,18 +286,21 @@ tokdash report --period week
 - 汇总多个 Tokdash 端点的总计，并按服务器分组显示额度
 - Codex、Claude、Kimi、MiniMax、Antigravity、Grok 与 Z.ai 额度窗口
 - 相对重置时间与可选的低额度通知
-- 跟随系统语言，并支持 English、简体中文、日语、韩语、西班牙语与葡萄牙语
+- 支持 English 与简体中文，默认跟随系统语言
 - 无遥测、凭据发现、端口扫描或直接日志解析
 
 设置：运行 **Tokdash 1.5.2 或更高版本**（[安装与运行](#安装与运行)），安装 Companion，
 它默认连接 `http://127.0.0.1:55423` —— 其设置允许你添加、测试、命名或移除明确
-指定的端点，包括私有 Tailscale Serve 地址。Companion 只会访问你配置的端点；
+指定的端点，包括私有 Tailscale Serve 地址。Companion 只会访问你配置的端点，
+以及在你检查或安装 Companion 更新时访问 GitHub 的公开 Release；自动检查更新、
 低额度通知与登录时启动均为可选功能。
 
 > [!WARNING]
 > GitHub Releases 提供的二进制文件**未签名**。macOS Gatekeeper 和
 > Windows SmartScreen 会显示未知发布者警告。请只从本仓库下载，使用随
 > Release 提供的 `SHA256SUMS` 验证文件，并仅在你信任该 Release 时继续。
+> 应用内更新与一行命令安装脚本会在安装前，用本项目自己的更新签名校验每个
+> 下载文件。
 > Microsoft Store 版本由 Microsoft 签名，不受此影响；macOS 的签名与公证
 > 在后续版本中加入。
 

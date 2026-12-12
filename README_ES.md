@@ -283,6 +283,25 @@ Tokdash sin tener el panel abierto.
 un DMG universal (`arm64` + `x86_64`, macOS 14+) y un ZIP portátil
 autocontenido (`x64`, Windows 11; Windows on Arm mediante emulación x64).
 
+**Instalación en una línea** (también actualiza en su sitio una copia existente):
+
+macOS:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/companion/install/install.sh | bash
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/companion/install/install.ps1 | iex
+```
+
+Ambos comprueban la firma de actualización de la descarga antes de instalar,
+conservan tu configuración y no tocan una instalación de Microsoft Store. Desde
+la 1.2.0, una copia de descarga directa también se actualiza sola desde
+**Settings → Updates → Install and restart**.
+
 <details>
 <summary>Qué muestra y cómo funciona la configuración</summary>
 
@@ -290,21 +309,25 @@ autocontenido (`x64`, Windows 11; Windows on Arm mediante emulación x64).
 - Totales combinados y cuota agrupada por servidor de varios endpoints de Tokdash
 - Ventanas de cuota de Codex, Claude, Kimi, MiniMax, Antigravity, Grok y Z.ai
 - Tiempos de reinicio relativos y notificaciones opcionales de cuota baja
-- Detección del idioma del sistema más English, chino simplificado, japonés, coreano, español y portugués
+- English o chino simplificado, según el idioma del sistema por defecto
 - Sin telemetría, sin descubrimiento de credenciales, sin escaneo de puertos ni parsing directo de logs
 
 Configuración: ejecuta **Tokdash 1.5.2 o superior** ([Instalación y ejecución](#instalación-y-ejecución)),
 instala el companion, y se conectará por defecto a `http://127.0.0.1:55423` — su
 configuración te permite añadir, probar, nombrar o quitar endpoints explícitos,
 incluidas URL privadas de Tailscale Serve. El companion solo contacta con los
-endpoints que configures; las notificaciones de cuota baja y el arranque al
-iniciar sesión son opt-in.
+endpoints que configures y, cuando buscas o instalas una actualización del
+companion, con las publicaciones públicas de GitHub. La búsqueda automática de
+actualizaciones, las notificaciones de cuota baja y el arranque al iniciar sesión
+son opt-in.
 
 > [!WARNING]
 > Los binarios de GitHub Releases están **sin firmar**. macOS Gatekeeper y Windows
 > SmartScreen mostrarán un aviso de editor desconocido. Descarga solo desde este
 > repositorio, verifica el `SHA256SUMS` incluido y continúa solo si confías en la
-> publicación. La build de Microsoft Store está firmada por Microsoft y no se ve
+> publicación. El actualizador integrado y los instaladores de una línea
+> comprueban cada descarga con la firma de actualización propia del proyecto antes
+> de instalarla. La build de Microsoft Store está firmada por Microsoft y no se ve
 > afectada; la firma y notaría de macOS están previstas para una publicación futura.
 
 Las instrucciones de checksums, actualizaciones y eliminación están en la

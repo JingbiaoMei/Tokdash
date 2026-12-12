@@ -1,6 +1,6 @@
 {
-  "version": "2.0.50",
-  "lastUpdated": "2026-12-11T14:45:16Z",
+  "version": "2.0.51",
+  "lastUpdated": "2026-12-12T03:59:39Z",
   "note": "Comprehensive pricing database with all Moonshot, MiniMax, GLM, and OpenAI models from OpenRouter. Cache pricing estimated at 10% of input for cache_read, 100% of input for cache_write.",
   "aliases": {
     "Qwen/Qwen3.8-Flash-Next": "qwen3.8-flash",
@@ -1269,6 +1269,16 @@
       "cache_write": 2.5,
       "unit": "per_million_tokens",
       "source": "openrouter.ai/openai/gpt-6.2-sol-pro"
+    },
+    "gpt-6.3-astra": {
+      "provider": "openai",
+      "input": 8.0,
+      "output": 40.0,
+      "cache_read": 0.4,
+      "cache_write": 10.0,
+      "unit": "per_million_tokens",
+      "source": "developers.openai.com/api/docs/pricing",
+      "note": "Official OpenAI standard short-context pricing, released 2026-12-11, verified 2026-12-12. Same rates as gpt-6.2-astra; cache_write is the 30-minute retention rate (12-hour is $20). Past 272K: 2x input/cache, 1.5x output; Batch halves these rates and Fast doubles them; no Flex."
     },
     "_comment_anthropic": "=== Anthropic Claude Models ===",
     "claude-fable-5": {

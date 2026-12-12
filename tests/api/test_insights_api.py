@@ -5,13 +5,16 @@ Covers period resolution, contribution streaks and intensity, temporal folds
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 import pytest
+from fastapi.testclient import TestClient
 
 import tokdash.compute as compute
 import tokdash.dev_fixtures as dev_fixtures
 import tokdash.insights as insights
+from tokdash import api
+from tokdash.usage_store import UsageEntryStore, build_source_signature
 
 
 # --------------------------------------------------------------------------
@@ -82,6 +85,67 @@ def test_custom_date_range_is_reported_as_custom():
     assert block["from"] == "2026-01-01"
     assert block["to"] == "2026-01-31"
     assert block["days"] == 31
+
+
+@pytest.mark.parametrize("period", ["today", "week", "all"])
+def test_named_insights_include_full_final_day(monkeypatch, tmp_path, period):
+    day = date(2026, 10, 31)
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            local_now = cls.combine(day, time(12))
+            return local_now if tz is None else local_now.astimezone(tz)
+
+    monkeypatch.setattr(compute, "datetime", FrozenDateTime)
+    store = UsageEntryStore(tmp_path / "insights.sqlite3")
+    rows = [
+        {
+            "source": "codex",
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "timestamp": int(datetime.combine(when, clock).timestamp() * 1000),
+            "input": tokens,
+            "output": 0,
+            "cost": 0.01,
+            "messageCount": 1,
+        }
+        for when, clock, tokens in (
+            (day, time(12), 3),
+            (day, time(23, 59, 59, 999000), 7),
+            (day + timedelta(days=1), time(0), 100),
+        )
+    ]
+    signature = build_source_signature(files=[["synthetic-insights", 1, 1]], parser={"version": 1})
+    store.sync_source("codex", signature, lambda: rows)
+
+    monkeypatch.setattr(insights, "persistent_usage_db_enabled", lambda: True)
+    monkeypatch.setattr(insights, "CodingToolsUsageTracker", lambda: None)
+    monkeypatch.setattr(insights, "_sync_usage_store", lambda tracker: (store, ["codex"]))
+    monkeypatch.setattr(insights, "_live_insight_rows", lambda since, until: ([], []))
+
+    client = TestClient(api.app)
+    try:
+        params = {"facets": "daily,tools", "refresh": "true"}
+        named = client.get("/api/insights", params={**params, "period": period})
+        window = compute.resolve_period(period)
+        explicit = client.get(
+            "/api/insights",
+            params={**params, "date_from": window["from"], "date_to": window["to"]},
+        )
+    finally:
+        client.close()
+
+    assert explicit.status_code == 200, explicit.text
+    assert named.status_code == 200, named.text
+    expected = explicit.json()
+    actual = named.json()
+    assert actual["range"]["from"] == expected["range"]["from"]
+    assert actual["range"]["to"] == expected["range"]["to"] == day.isoformat()
+    assert expected["totals"]["tokens"] == 10
+    assert expected["totals"]["entries"] == 2
+    for key in ("totals", "daily", "tools"):
+        assert actual[key] == expected[key]
 
 
 # --------------------------------------------------------------------------

@@ -217,6 +217,13 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Only the signing tooling and the committed public keys are needed from the
+      # checkout; the assets themselves come from the draft release below.
+      - name: Checkout signing tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Download final release assets
         env:
           GH_TOKEN: ${{ github.token }}
@@ -229,7 +236,21 @@ jobs:
             --pattern "Tokdash-Companion-*-unsigned.dmg"
           test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 2
 
-      - name: Generate and upload SHA256SUMS
+      # Detached ECDSA P-256 signatures for the in-app updater and the one-line
+      # installers (companion/docs/RELEASE.md "Update signing"). The private key is an
+      # environment secret on companion-release-publish, so only this protected job can
+      # read it. The script verifies every signature against the committed public keys
+      # before anything is uploaded, and fails when a key is committed but the secret
+      # is missing.
+      - name: Sign update assets
+        env:
+          COMPANION_UPDATE_SIGNING_KEY: ${{ secrets.COMPANION_UPDATE_SIGNING_KEY }}
+        run: >
+          bash companion/scripts/sign_update_assets.sh
+          dist/Tokdash-Companion-*-macos-universal-unsigned.dmg
+          dist/Tokdash-Companion-*-windows-x64-unsigned.zip
+
+      - name: Generate and upload SHA256SUMS and signatures
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -239,7 +260,9 @@ jobs:
             Tokdash-Companion-*-macos-universal-unsigned.dmg \
             Tokdash-Companion-*-windows-x64-unsigned.zip \
             > SHA256SUMS
-          gh release upload "$GITHUB_REF_NAME" SHA256SUMS
+          shopt -s nullglob
+          signatures=( Tokdash-Companion-*.sig )
+          gh release upload "$GITHUB_REF_NAME" SHA256SUMS "${signatures[@]}"
 
       - name: Publish GitHub release
         env:

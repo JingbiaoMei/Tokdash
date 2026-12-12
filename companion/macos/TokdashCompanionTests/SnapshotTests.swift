@@ -11,7 +11,8 @@ final class SnapshotTests: XCTestCase {
         store.settings.automaticUpdateChecks = false
         store.settings.servers = [CompanionServerSettings(id: "work", label: "Workstation", baseURL: "http://127.0.0.1:1", enabled: true,
             routes: ["https://workstation.example/tokdash"], instanceId: "fixture")]
-        let host = NSHostingView(rootView: SettingsView().environmentObject(store))
+        let host = NSHostingView(rootView: SettingsView().environmentObject(store)
+            .environmentObject(SelfUpdateController.shared))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 540, height: 420),
             styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

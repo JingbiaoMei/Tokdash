@@ -19,5 +19,7 @@ These small local assets are used only to identify coding-tool rows in Tokdash. 
 All marks remain the property of their respective owners.
 
 `codex-transparent.png` and `grok-transparent.png` are locally normalized,
-transparent-background derivatives of the corresponding source PNGs. The
-original files remain alongside them for provenance and future reprocessing.
+transparent-background derivatives of the source PNGs. The originals,
+`codex.png` and `grok.png`, are kept in `docs/assets/agents/` (where the README
+pills are built from) for provenance and future reprocessing; the dashboard
+never loads them, so the package does not ship them.

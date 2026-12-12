@@ -56,7 +56,7 @@ public sealed class TokdashClient : ITokdashClient
                 clock.Elapsed.TotalMilliseconds, health.Service == "tokdash" ? null : L10n.T("test_not_tokdash"));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (TokdashException ex) { return new(address, null, 0, ex.Message, ex.Error); }
+        catch (TokdashException ex) { return new(address, null, 0, ex.Message, ex.Error, ex); }
         catch (Exception ex) { return new(address, null, 0, ex.Message); }
     }
 
@@ -85,12 +85,30 @@ public sealed class TokdashClient : ITokdashClient
             return await GetAsync<HealthResponse>(_healthClient, "/health", ct);
         RouteStatus = (await Task.WhenAll(_server.Addresses.Select(a => ProbeAsync(a, ct, _handler)))).ToList();
         var good = SelectRoutes(_server, RouteStatus);
-        if (good.Count == 0) throw new TokdashException(RouteStatus.Count > 0 && RouteStatus.All(r => r.Failure == TokdashError.Busy)
-            ? TokdashError.Busy : TokdashError.Offline);
+        if (good.Count == 0) throw AggregateProbeFailure(RouteStatus);
         _server.InstanceId ??= good[0].Health?.InstanceId;
         _verifiedRoutes = good.Select(r => NormalizeBase(new Uri(r.Address))).ToList();
         _baseUri = _verifiedRoutes[0];
         return good[0].Health!;
+    }
+
+    /// <summary>
+    /// No verified route answered. Report the failure every address shares (all refused:
+    /// "not running"; all 401: "not authorized"), and only fall back to the generic offline
+    /// failure when they differ - one class per host, never a guess (contract §Connection
+    /// problems).
+    /// </summary>
+    internal static TokdashException AggregateProbeFailure(IReadOnlyList<RouteProbe> probes)
+    {
+        if (probes.Count > 0 && probes.All(r => r.Failure == TokdashError.Busy))
+            return new TokdashException(TokdashError.Busy, 503);
+        var causes = probes.Select(r => r.Cause).ToList();
+        if (causes.Count > 0 && causes.All(c => c is not null))
+        {
+            var problems = causes.Select(c => ConnectionProblem.Classify(c!)).ToList();
+            if (problems.All(p => p == problems[0])) return causes[0]!;
+        }
+        return new TokdashException(TokdashError.Offline);
     }
 
     internal static List<RouteProbe> SelectRoutes(CompanionServerSettings server, IEnumerable<RouteProbe> probes)
@@ -178,8 +196,14 @@ public sealed class TokdashClient : ITokdashClient
                 _baseUri = candidates[i];
                 return value;
             }
+            // Transport failures may be this route's alone; an HTTP answer is the daemon's
+            // and is never hidden by asking another address of the same daemon.
             catch (Exception ex) when (i + 1 < candidates.Count && !ct.IsCancellationRequested &&
-                (ex is HttpRequestException || ex is TokdashException { Error: TokdashError.Offline or TokdashError.Timeout })) { }
+                (ex is HttpRequestException || ex is TokdashException
+                {
+                    Error: TokdashError.Offline or TokdashError.Timeout or TokdashError.Refused
+                        or TokdashError.Unreachable or TokdashError.Tls
+                })) { }
         }
         throw new TokdashException(TokdashError.Offline);
     }
@@ -192,10 +216,7 @@ public sealed class TokdashClient : ITokdashClient
         try
         {
             using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-            if (resp.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable)
-                throw new TokdashException(TokdashError.Busy);
-            if (!resp.IsSuccessStatusCode)
-                throw new TokdashException(TokdashError.HttpStatus, (int)resp.StatusCode);
+            await ThrowForStatusAsync(resp, ct);
             var stream = await resp.Content.ReadAsStreamAsync(ct);
             return await JsonSerializer.DeserializeAsync<T>(stream, JsonOpts, ct)
                 ?? throw new TokdashException(TokdashError.Decode);
@@ -204,10 +225,75 @@ public sealed class TokdashClient : ITokdashClient
         {
             throw new TokdashException(TokdashError.Timeout);
         }
-        catch (HttpRequestException ex) when (ex.InnerException is System.Net.Sockets.SocketException)
+        catch (JsonException)
         {
-            throw new TokdashException(TokdashError.Offline);
+            // An HTML sign-in page, a cut-off body, another app: "not Tokdash data".
+            throw new TokdashException(TokdashError.Decode);
         }
+        catch (HttpRequestException ex)
+        {
+            throw ClassifyTransport(ex);
+        }
+    }
+
+    /// <summary>
+    /// Map a non-2xx answer to its error: 503 is busy (never offline); 401/403 keep the
+    /// status and the body's error code, so a future access-token 401 stays distinguishable;
+    /// everything else keeps its status for the connection-problem classes.
+    /// </summary>
+    internal static async Task ThrowForStatusAsync(HttpResponseMessage resp, CancellationToken ct)
+    {
+        int status = (int)resp.StatusCode;
+        if (status == 503) throw new TokdashException(TokdashError.Busy, 503);
+        if (status is 401 or 403)
+        {
+            string? body = null;
+            try { body = await resp.Content.ReadAsStringAsync(ct); }
+            catch (Exception ex) when (ex is HttpRequestException or System.IO.IOException) { }
+            throw new TokdashException(TokdashError.Unauthorized, status, ConnectionProblem.ErrorCode(body));
+        }
+        if (!resp.IsSuccessStatusCode) throw new TokdashException(TokdashError.HttpStatus, status);
+    }
+
+    /// <summary>
+    /// Classify a transport failure (contract §Connection problems): refused means nothing
+    /// listens; DNS and unreachable hosts or networks are "can't reach"; certificate and
+    /// TLS failures are their own class; anything without detail is generic offline.
+    /// </summary>
+    internal static TokdashException ClassifyTransport(HttpRequestException ex)
+    {
+        for (Exception? e = ex; e is not null; e = e.InnerException)
+        {
+            if (e is System.Security.Authentication.AuthenticationException)
+                return new TokdashException(TokdashError.Tls);
+            if (e is System.Net.Sockets.SocketException socket)
+            {
+                switch (socket.SocketErrorCode)
+                {
+                    case System.Net.Sockets.SocketError.ConnectionRefused:
+                        return new TokdashException(TokdashError.Refused);
+                    case System.Net.Sockets.SocketError.TimedOut:
+                        return new TokdashException(TokdashError.Timeout);
+                    case System.Net.Sockets.SocketError.HostNotFound:
+                    case System.Net.Sockets.SocketError.NoData:
+                    case System.Net.Sockets.SocketError.TryAgain:
+                    case System.Net.Sockets.SocketError.HostUnreachable:
+                    case System.Net.Sockets.SocketError.HostDown:
+                    case System.Net.Sockets.SocketError.NetworkUnreachable:
+                    case System.Net.Sockets.SocketError.NetworkDown:
+                    case System.Net.Sockets.SocketError.ConnectionReset:
+                    case System.Net.Sockets.SocketError.ConnectionAborted:
+                        return new TokdashException(TokdashError.Unreachable);
+                }
+            }
+        }
+        return ex.HttpRequestError switch
+        {
+            HttpRequestError.SecureConnectionError => new TokdashException(TokdashError.Tls),
+            HttpRequestError.NameResolutionError => new TokdashException(TokdashError.Unreachable),
+            HttpRequestError.InvalidResponse or HttpRequestError.ResponseEnded => new TokdashException(TokdashError.Decode),
+            _ => new TokdashException(TokdashError.Offline),
+        };
     }
 
     private static Uri NormalizeBase(Uri raw)
@@ -224,18 +310,29 @@ public sealed class TokdashClient : ITokdashClient
     }
 }
 
-public enum TokdashError { Busy, Timeout, Offline, HttpStatus, Decode, Other }
+/// <summary>
+/// Client failures. <c>Offline</c> is the generic transport failure; <c>Refused</c>,
+/// <c>Unreachable</c> and <c>Tls</c> carry the detail the connection-problem classes need,
+/// and <c>Unauthorized</c> keeps the 401/403 status plus the body's error code.
+/// </summary>
+public enum TokdashError { Busy, Timeout, Offline, HttpStatus, Decode, Other, Refused, Unreachable, Tls, Unauthorized }
 
 public sealed class TokdashException : Exception
 {
     public TokdashError Error { get; }
     public int? StatusCode { get; }
-    public TokdashException(TokdashError e, int? statusCode = null) : base(e.ToString()) { Error = e; StatusCode = statusCode; }
+    /// <summary>Machine-readable error code from a 401/403 body, when the server sent one.</summary>
+    public string? Code { get; }
+    public TokdashException(TokdashError e, int? statusCode = null, string? code = null) : base(e.ToString())
+    {
+        Error = e; StatusCode = statusCode; Code = code;
+    }
 }
 
 public sealed record HealthResponse(string Status, string Service, string Version,
     [property: JsonPropertyName("instance_id")] string? InstanceId = null);
-public sealed record RouteProbe(string Address, HealthResponse? Health, double Milliseconds, string? Error, TokdashError? Failure = null);
+public sealed record RouteProbe(string Address, HealthResponse? Health, double Milliseconds, string? Error,
+    TokdashError? Failure = null, TokdashException? Cause = null);
 
 public sealed class UsageResponse
 {

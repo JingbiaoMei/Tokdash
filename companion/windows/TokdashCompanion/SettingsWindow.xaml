@@ -84,6 +84,36 @@
         <TextBlock x:Name="ServerUpdateRow" Text="" FontSize="{StaticResource FontCaption}"
                    Foreground="{DynamicResource SettingsMuted}" Margin="0,0,0,16" Visibility="Collapsed"/>
 
+        <!-- Server update (contract §Server update): the companion's one write, for the one
+             server picked here. Inspection is GET-only; the POST is the button. Outside
+             UpdatesSection on purpose: Store builds keep it, since it updates the server,
+             not this app. Filled by SettingsWindow.ServerUpdate.cs. -->
+        <StackPanel x:Name="ServerUpdatePanel" Margin="0,0,0,16">
+            <TextBlock x:Name="ServerUpdateLabel" Text="Server update" FontWeight="SemiBold" FontSize="{StaticResource FontBody}" Margin="0,0,0,8"/>
+            <ComboBox x:Name="ServerUpdatePicker" Margin="0,0,0,6" Visibility="Collapsed"/>
+            <TextBlock x:Name="ServerUpdateHeadline" Text="" TextWrapping="Wrap" FontSize="{StaticResource FontSecondary}" Margin="0,0,0,2"/>
+            <TextBlock x:Name="ServerUpdateDetail" Text="" TextWrapping="Wrap" FontSize="{StaticResource FontCaption}"
+                       Foreground="{DynamicResource SettingsMuted}" Margin="0,0,0,2" Visibility="Collapsed"/>
+            <TextBlock x:Name="ServerUpdateNote" Text="" TextWrapping="Wrap" FontSize="{StaticResource FontCaption}"
+                       Foreground="{DynamicResource SettingsMuted}" Margin="0,0,0,2" Visibility="Collapsed"/>
+            <StackPanel x:Name="ServerUpdateSteps" Margin="0,4,0,4" Visibility="Collapsed"/>
+            <TextBlock x:Name="ServerUpdateManualLabel" Text="" TextWrapping="Wrap" FontSize="{StaticResource FontCaption}"
+                       Foreground="{DynamicResource SettingsMuted}" Margin="0,4,0,2" Visibility="Collapsed"/>
+            <DockPanel x:Name="ServerUpdateManualRow" Margin="0,0,0,4" Visibility="Collapsed">
+                <Button x:Name="ServerUpdateCopyBtn" DockPanel.Dock="Right" Content="Copy" Click="ServerUpdateCopy_Click" Padding="12,3" Margin="8,0,0,0"/>
+                <TextBox x:Name="ServerUpdateManualBox" IsReadOnly="True" FontFamily="Consolas" Text="tokdash update" VerticalContentAlignment="Center"/>
+            </DockPanel>
+            <DockPanel x:Name="ServerUpdatePairRow" Margin="0,4,0,4" Visibility="Collapsed">
+                <Button x:Name="ServerUpdatePairBtn" DockPanel.Dock="Right" Content="Pair" Click="ServerUpdatePair_Click" Padding="12,3" Margin="8,0,0,0"/>
+                <TextBox x:Name="ServerUpdatePairBox" FontFamily="Consolas" VerticalContentAlignment="Center"/>
+            </DockPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                <Button x:Name="ServerUpdateActionBtn" Style="{StaticResource SettingsPrimaryButton}" Content="Update"
+                        Click="ServerUpdateAction_Click" Padding="14,3" Margin="0,0,8,0" Visibility="Collapsed"/>
+                <Button x:Name="ServerUpdateRecheckBtn" Content="Check again" Click="ServerUpdateRecheck_Click" Padding="14,3" Visibility="Collapsed"/>
+            </StackPanel>
+        </StackPanel>
+
         <TextBlock x:Name="StartupLabel" Text="Startup" FontWeight="SemiBold" FontSize="{StaticResource FontBody}" Margin="0,0,0,8"/>
         <CheckBox x:Name="LaunchBox" Content="Launch at login" Margin="0,0,0,16"/>
 
@@ -157,9 +187,15 @@
             <TextBlock x:Name="UpdateStatusText" Text="" FontSize="{StaticResource FontCaption}" TextWrapping="Wrap" Margin="0,0,0,6"/>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                 <Button x:Name="CheckUpdateBtn" Content="Check now" Click="CheckUpdate_Click" Padding="14,3" Margin="0,0,8,0"/>
+                <!-- Self-update: shown only when an update is available AND this portable copy
+                     can verify and replace itself (SelfUpdateBlock == None). -->
+                <Button x:Name="InstallUpdateBtn" Content="Install and restart" Click="InstallUpdate_Click" Padding="14,3" Margin="0,0,8,0" Visibility="Collapsed"/>
                 <Button x:Name="ViewUpdateBtn" Content="View update" Click="ViewUpdate_Click" Padding="14,3" Margin="0,0,8,0" Visibility="Collapsed"/>
                 <Button x:Name="SkipUpdateBtn" Content="Skip this version" Click="SkipUpdate_Click" Padding="14,3" Visibility="Collapsed"/>
             </StackPanel>
+            <!-- Install progress / failure, or why this copy cannot install updates itself. -->
+            <TextBlock x:Name="SelfUpdateText" Text="" FontSize="{StaticResource FontCaption}" TextWrapping="Wrap"
+                       Margin="0,0,0,4" Visibility="Collapsed"/>
             <TextBlock x:Name="LastCheckedText" Text="" FontSize="{StaticResource FontCaption}"
                        Foreground="{DynamicResource SettingsMuted}" Margin="0,0,0,16"/>
         </StackPanel>

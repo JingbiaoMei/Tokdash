@@ -9,9 +9,11 @@ import Foundation
 /// which `latest` skips outright. The check therefore lists releases and filters by tag.
 ///
 /// No credentials are sent (public endpoint, unauthenticated 60 req/hour/IP), and the
-/// check never downloads or installs anything - releases are unsigned, so the only action
-/// offered is opening the release page in the browser. Mirrored by `UpdateChecker.cs` on
-/// Windows; the pure helpers below are pinned to the same cases in both test suites.
+/// check itself never downloads or installs anything. Installing is a separate, explicit
+/// action (``SelfUpdateController``): it runs only when the user clicks Install, and only
+/// accepts an asset whose detached signature verifies against a key compiled into this app.
+/// Mirrored by `UpdateChecker.cs` on Windows; the pure helpers below are pinned to the same
+/// cases in both test suites.
 enum UpdateChecker {
     /// Unauthenticated releases list. `per_page=100` covers every release the repo has
     /// published so far in one request, so the newest companion tag can't fall off the page.
@@ -176,19 +178,25 @@ struct GitHubRelease: Decodable, Equatable {
     let draft: Bool
     let prerelease: Bool
     let htmlURL: String?
+    /// Only the self-updater reads these, to find the platform asset and its detached
+    /// signature. Absent means none, not a decode failure.
+    let assets: [GitHubReleaseAsset]
 
     enum CodingKeys: String, CodingKey {
         case tagName = "tag_name"
         case draft
         case prerelease
         case htmlURL = "html_url"
+        case assets
     }
 
-    init(tagName: String, draft: Bool = false, prerelease: Bool = false, htmlURL: String? = nil) {
+    init(tagName: String, draft: Bool = false, prerelease: Bool = false, htmlURL: String? = nil,
+         assets: [GitHubReleaseAsset] = []) {
         self.tagName = tagName
         self.draft = draft
         self.prerelease = prerelease
         self.htmlURL = htmlURL
+        self.assets = assets
     }
 
     /// Absent `draft`/`prerelease` default to false rather than failing the whole list -
@@ -199,6 +207,28 @@ struct GitHubRelease: Decodable, Equatable {
         draft = try values.decodeIfPresent(Bool.self, forKey: .draft) ?? false
         prerelease = try values.decodeIfPresent(Bool.self, forKey: .prerelease) ?? false
         htmlURL = try values.decodeIfPresent(String.self, forKey: .htmlURL)
+        assets = (try? values.decodeIfPresent([GitHubReleaseAsset].self, forKey: .assets)) ?? []
+    }
+}
+
+/// One release asset. Only the name and size are used; the download URL is rebuilt from the
+/// parsed version and a name that passed a strict pattern, so no server-supplied URL is ever
+/// fetched.
+struct GitHubReleaseAsset: Decodable, Equatable, Sendable {
+    let name: String
+    let size: Int64
+
+    init(name: String, size: Int64) {
+        self.name = name
+        self.size = size
+    }
+
+    private enum CodingKeys: String, CodingKey { case name, size }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        name = try values.decodeIfPresent(String.self, forKey: .name) ?? ""
+        size = try values.decodeIfPresent(Int64.self, forKey: .size) ?? 0
     }
 }
 

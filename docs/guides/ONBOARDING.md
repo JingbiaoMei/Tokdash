@@ -64,6 +64,17 @@ systemd services that occupy `55423` but do not expose the new `/health` fingerp
 `--force` rewrites and restarts the existing `tokdash.service`. Use `--no-service` when you
 want setup state without creating a background service.
 
+**Language (interactive only).** An interactive setup first asks which language to use,
+English or 简体中文, and prints the rest of setup in it: the plan, the questions and the
+summary. Enter keeps the choice from the last setup, or 简体中文 when the terminal's locale
+(`LC_ALL`, `LC_MESSAGES` or `LANG`) is Chinese. Set `TOKDASH_SETUP_LANG` (`en` or `zh`) to
+answer in advance; this also lets `--auto` print in Chinese. Once setup applies, the choice is
+saved as `language` in `<data_dir>/config.json`, and the dashboard opens in it in any browser
+that has not picked a language in Settings. Picking one there, System included, overrides it
+for that browser. `--json` output stays English whatever is chosen. `--auto`, `--yes` and
+non-TTY runs neither ask nor save unless `TOKDASH_SETUP_LANG` is set, and `--dry-run` never
+saves. `tokdash doctor`, `update` and `uninstall` stay English.
+
 **Optional update-notices step (interactive only).** Just before the quota step, an
 interactive setup also asks whether to enable opt-in update notices (default **Yes** — bare
 Enter enables), calling the same `updatecheck.enable()` the dashboard's consent link uses.
@@ -234,6 +245,14 @@ Remote browsers can drive the same flow, but only with an explicit opt-in:
    after a reload over the still-valid session); then it can click Update wherever that HTTPS
    origin serves the dashboard.
 
+
+The native companion app drives the same flow from **Settings → Server update**, for the one
+server picked there: it shows the versions, the live phases and the restart, joins an update
+already running from the CLI or the dashboard, and offers `tokdash update` where the server is
+not eligible or predates these endpoints. On a local or signed-in Tailscale Serve address it
+uses the write token like a local page; against a pinned `TOKDASH_UPDATE_ORIGIN` it asks for
+a `tokdash update-enroll` code and keeps the resulting session in memory only.
+
 The security model for all of this is `docs/SECURITY.md` → "The one authenticated-write
 exception".
 
@@ -273,6 +292,7 @@ All setup state lives under the resolved data dir (`$TOKDASH_DATA_DIR`, else `~/
 | Path | What |
 |---|---|
 | `<data_dir>/install.json` | The revert manifest (what setup created, ownership flags). |
+| `<data_dir>/config.json` | Settings: the setup language, quota consent and interval, update notices. |
 | `<data_dir>/runtime/python-venv` | The managed venv (only with `--runtime venv`). |
 | `<data_dir>/usage.sqlite3` (+ `-wal`/`-shm`) | Usage history (kept unless `--purge`). |
 | `<data_dir>/pricing_db.json` | Dashboard pricing edits (override; fully replaces the packaged baseline when present, survives `tokdash update`; delete it to restore defaults). |

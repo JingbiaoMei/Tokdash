@@ -91,6 +91,8 @@ tokdash setup
 [설치 및 실행](#설치-및-실행)에 있습니다. 먼저 둘러보고 싶다면
 [라이브 데모](https://tokdash.github.io/demo/)가 실제 UI로 동작합니다.
 
+이후 셸에 `tokdash: command not found`가 표시되면 pipx의 명령 폴더가 아직 `PATH`에 없는 것입니다. `pipx ensurepath`를 실행하고 새 터미널을 연 뒤 `tokdash setup`을 다시 실행하세요.
+
 ## 하나의 패키지, 네 가지 뷰
 
 하나의 로컬 패키지, 하나의 로컬 데이터 인덱스 — 그리고 이를 읽는 네 가지 방법. 모든
@@ -110,6 +112,12 @@ tokdash setup
 토큰 내역, 도구별·모델별 표, 기여 히트맵, 주/월/년 **Report**, 리셋 카운트다운이
 있는 제공자별 **Quota** 윈도우, 여러 기계를 합치고 비교하는 **Servers** 탭을
 담습니다. 스크린샷을 클릭하면 [라이브 데모](https://tokdash.github.io/demo/)가 열립니다.
+
+<p align="center">
+  <a href="https://tokdash.github.io/demo/">
+    <img src="https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/docs/assets/demo-refresh-en-light.gif" alt="Tokdash Overview: Refresh를 누른 뒤 도구별 내역까지 스크롤 — 클릭하면 라이브 데모" width="940" />
+  </a>
+</p>
 
 <table>
   <tr>
@@ -267,6 +275,24 @@ macOS용 네이티브 메뉴 막대 앱이자 Windows용 알림 영역 앱으로
 유니버설 DMG(`arm64` + `x86_64`, macOS 14 이상)와 셀프컨테인드 포트어블 ZIP
 (`x64`, Windows 11; Windows on Arm은 x64 에뮬레이션으로 사용 가능).
 
+**한 줄 설치** (기존 복사본은 그 자리에서 업그레이드됩니다):
+
+macOS:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/companion/install/install.sh | bash
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/companion/install/install.ps1 | iex
+```
+
+두 명령 모두 설치 전에 다운로드의 업데이트 서명을 확인하고, 설정을 유지하며,
+Microsoft Store 설치본은 건드리지 않습니다. 1.2.0부터는 직접 다운로드한 복사본이
+**Settings → Updates → Install and restart**에서 스스로 업데이트할 수도 있습니다.
+
 <details>
 <summary>표시되는 내용과 설정 방식</summary>
 
@@ -274,19 +300,22 @@ macOS용 네이티브 메뉴 막대 앱이자 Windows용 알림 영역 앱으로
 - 여러 Tokdash 엔드포인트의 합계와 서버별 그룹 쿼터
 - Codex, Claude, Kimi, MiniMax, Antigravity, Grok, Z.ai 쿼터 윈도우
 - 상대적 리셋 시간과 선택적 저쿼터 알림
-- 시스템 언어 감지 및 English, 简体中文, 日本語, 한국어, Español, Português
+- English 또는 简体中文 (기본값은 시스템 언어를 따름)
 - 텔레메트리, 자격 증명 탐색, 포트 스캔, 직접 로그 파싱 없음
 
 설정: **Tokdash 1.5.2 이상**([설치 및 실행](#설치-및-실행))을 실행하고 Companion을
 설치하면 기본적으로 `http://127.0.0.1:55423`에 연결됩니다 — 설정에서 프라이빗
 Tailscale Serve URL을 포함해 명시적 엔드포인트를 추가, 테스트, 이름 붙이기,
-제거할 수 있습니다. Companion은 사용자가 구성한 엔드포인트에만 접촉하며, 저쿼터
-알림과 로그인 시 자동 실행은 모두 옵트인입니다.
+제거할 수 있습니다. Companion은 사용자가 구성한 엔드포인트와, companion 업데이트를
+확인하거나 설치할 때의 GitHub 공개 릴리스에만 접촉합니다. 자동 업데이트 확인,
+저쿼터 알림, 로그인 시 자동 실행은 모두 옵트인입니다.
 
 > [!WARNING]
 > GitHub Releases 바이너리는 **서명되지 않았습니다.** macOS Gatekeeper와 Windows
 > SmartScreen에서 미지 발신자 경고가 표시됩니다. 이 저장소에서만 다운로드하고,
-> 포함된 `SHA256SUMS`를 확인한 후, 릴리스를 신뢰할 때에만 계속하세요. Microsoft
+> 포함된 `SHA256SUMS`를 확인한 후, 릴리스를 신뢰할 때에만 계속하세요. 앱 내
+> 업데이터와 한 줄 설치 스크립트는 설치 전에 모든 다운로드를 프로젝트 자체의
+> 업데이트 서명으로 확인합니다. Microsoft
 > Store 빌드는 Microsoft 서명이 되어 있어 영향을 받지 않으며, macOS 서명과
 > 노타리제이션은 이후 릴리스에서 계획되어 있습니다.
 
@@ -324,6 +353,12 @@ Tailscale Serve URL을 포함해 명시적 엔드포인트를 추가, 테스트,
 
 ```bash
 pipx install tokdash
+```
+
+pipx는 `tokdash` 명령을 `~/.local/bin`에 둡니다. pipx가 이 폴더가 `PATH`에 없다고 경고하거나 셸에 `tokdash: command not found`가 표시되면, 다음을 한 번 실행하고 새 터미널을 여세요:
+
+```bash
+pipx ensurepath
 ```
 
 pipx를 사용하지 않는다면:

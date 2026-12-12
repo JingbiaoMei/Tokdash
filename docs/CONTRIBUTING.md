@@ -35,13 +35,18 @@ you have installed, and opening the usage database migrates it to the newer sche
 the installed version then refuses to read. A separate `TOKDASH_DATA_DIR` keeps the two
 apart (`output/` is gitignored):
 ```bash
-TOKDASH_DATA_DIR=output/dev-data python3 main.py
-# PowerShell: $env:TOKDASH_DATA_DIR = "output/dev-data"; python main.py
+TOKDASH_DATA_DIR=output/dev-data PYTHONPATH=src python3 -m tokdash serve
+# PowerShell: $env:TOKDASH_DATA_DIR = "output/dev-data"; $env:PYTHONPATH = "src"; python -m tokdash serve
 ```
+
+`PYTHONPATH=src` makes Python run this checkout even when another Tokdash is installed in the
+same interpreter. Keep the `serve`: a bare `python -m tokdash` only prints the command list.
+`python3 main.py` is a deprecated alias for the same command and will be removed in a later
+release.
 
 For UI work, start the real dashboard against a dense synthetic dataset:
 ```bash
-python3 main.py --dev-fixture dense --dev-seed 17
+PYTHONPATH=src python3 -m tokdash serve --dev-fixture dense --dev-seed 17
 ```
 
 Omit `--dev-seed` for a new dataset on each server start, then copy the printed seed

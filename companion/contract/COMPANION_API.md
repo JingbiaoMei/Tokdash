@@ -1,9 +1,13 @@
 # Tokdash Companion API Contract
 
-The companion is a **read-only client** of the Tokdash HTTP API. It never writes,
-never polls providers, and never reads logs or credentials. This document defines
-the endpoints, response shapes, client behavior rules, and expected UI outcomes
-that both native apps (macOS, Windows) must satisfy.
+The companion is a **read-only client** of the Tokdash HTTP API, with exactly one
+deliberate exception: the **Server update** action in Settings, which the user starts
+by clicking it and which asks the selected server to run its own updater (see
+[Server update](#server-update-the-one-write)). Apart from that one request (and the
+pairing step it may need), it never writes, never polls providers, and never reads
+logs or credentials. This document defines the endpoints, response shapes, client
+behavior rules, and expected UI outcomes that both native apps (macOS, Windows) must
+satisfy.
 
 Fixtures live in `contract/fixtures/`. Expected outcomes live in
 `contract/expected/`. Both native test suites consume the same fixtures so the
@@ -26,6 +30,11 @@ partial failure, and the minimum-delay rule.
 | `GET` | `/api/quota` | Quota section (incl. reset credits) | popover open, scheduled refresh |
 | `GET` | `/api/version` | About / Settings diagnostics, update-check gate | settings open only |
 | `GET` | `/api/update-check` | server update badge | settings open only, when `update_check_enabled` |
+| `GET` | `/api/update/capability` | Server update: eligibility, versions, write plane, live job | Settings open, server picked, after a job ends |
+| `GET` | `/api/csrf-token` | Server update: the local write token | only right before the user's update click (local plane) |
+| `POST` | `/api/update/enroll` | Server update: redeem a host-minted pairing code | only when the user submits a code (remote plane) |
+| `POST` | `/api/update/start` | Server update: admit or attach to the update job | only on the user's click |
+| `GET` | `/api/update/status?job=<id>` | Server update: job progress | while a job the companion started or joined is running |
 
 `<selected>` is the segmented hero control's period (see Period windows): one
 of `today`, `month`, `year` as tokens, or `date_from`/`date_to` for the week.
@@ -38,7 +47,8 @@ Not used by the companion:
   disabled). If exposed later it must be a separate, explicitly labelled
   "Refresh provider quotas" action - never part of automatic refresh.
 - `GET /api/sessions`, `GET /api/session` (session browsing is out of scope).
-- `PUT /api/pricing-db` and all other write endpoints.
+- `PUT /api/pricing-db` and every other write endpoint. The server-update requests
+  in the table above are the only writes, and only on the user's explicit action.
 
 ## Base URL handling
 
@@ -339,8 +349,9 @@ never merged by hostname or by matching usage. Settings remains schema v3, with
 absent route fields defaulting to an empty list and automatic selection.
 
 1. **Health gate.** Call `/health` first. Require `service == "tokdash"`. On
-   mismatch or non-2xx, enter wrong-service / offline state. Do not call usage
-   or quota endpoints until health passes.
+   mismatch, enter the wrong-service state; on a failure, the classified
+   connection problem (see Connection problems). Do not call usage or quota
+   endpoints until health passes.
 
 2. **Concurrent fetch.** After a successful health check, fetch concurrently
    for the **selected period**: usage, active-time, quota, and — when the
@@ -384,6 +395,46 @@ absent route fields defaulting to an empty list and automatic selection.
 8. **No extra polling.** Low-quota notifications are evaluated from already-
    scheduled `/api/quota` reads. The companion must never create extra provider
    network polling.
+
+## Connection problems
+
+A failed `/health` (or a usage + quota pair that both fail after it) is classified
+before it is shown. Each class has its own header label, banner and hint, so "nothing
+is listening" never reads like "the certificate is wrong" or "the server is busy".
+`expected/connection-problems.json` pins every row on both platforms.
+
+| Class | Raised by | Header | Banner title | Banner body (hint) |
+|---|---|---|---|---|
+| `not_running` | connection refused: nothing listens on that port | Not running | Tokdash is not running | Nothing is listening at this address. Start Tokdash (run `tokdash serve`, or start its service), then retry. |
+| `unreachable` | DNS failure, host or network unreachable, no network, connection dropped | Offline | Can't reach this server | The host could not be found or reached. Check the address in Settings and your network or Tailscale connection. |
+| `timed_out` | the request timed out, or a transport failure with no more detail | Offline | Tokdash is not reachable | Start Tokdash, or check the server address in Settings. |
+| `tls` | certificate or TLS failure; on macOS also App Transport Security refusing plain `http://` to a remote host | Certificate error | Secure connection failed | The server's certificate isn't trusted, or this address needs https. Check the address in Settings. |
+| `unauthorized` | HTTP 401 or 403 | Not authorized | Tokdash refused the companion | The server, or a proxy in front of it, answered HTTP {status} ({code}). It may need a sign-in or an access token the companion doesn't have. |
+| `starting` | HTTP 503 | Busy | Tokdash is busy - retrying | Starting up or rebuilding its data; this can take a few minutes after an update. Last data shown below. Backing off automatically. |
+| `server_error` | HTTP 5xx other than 503, or any other unexpected status | Server error | Tokdash returned an error | The server answered HTTP {status}. Check its log, or restart it. For 502/504: A proxy answered HTTP {status}: it couldn't reach Tokdash. Is Tokdash running on that machine? |
+| `incompatible` | HTTP 400, 404, 405, 410, 422 or 501 for an endpoint the companion needs | Incompatible | This server doesn't match the companion | It answered HTTP {status} for an API the companion needs. Update Tokdash on the server (`tokdash update`), or check the address path. |
+| `malformed` | a 2xx whose body is not the expected JSON (an HTML sign-in page, a cut-off body, another app) | Bad response | Unexpected response | The address answered, but not with Tokdash data. It may be a sign-in page or a different app. |
+| `restarting` | a failure of class `not_running`, `unreachable`, `timed_out`, `starting`, `malformed`, or HTTP 502/504, on a server the companion is updating | Restarting | Tokdash is restarting for an update | The server is installing v{target}. The companion reconnects automatically. |
+
+- `wrong_service` (a 2xx `/health` whose `service` is not `tokdash`) is unchanged.
+- **Error code.** For 401/403 keep the status and a machine-readable code from the
+  JSON body - the first string among `code`, `error`, `detail.code`, `detail.error` -
+  and show it as `HTTP {status} ({code})`, or `HTTP {status}` without one. A future
+  server access-token feature answers a 401 the client must be able to tell apart
+  (fixture `fixtures/error-401-access-token.json`); never fold it into a generic failure.
+- **A 503 is not broken.** After a parser-version bump a server answers 503 for several
+  minutes while it re-reads its sessions. The client remembers each server's last
+  `/health.version` for the session; a 503 within 15 minutes of that version changing
+  uses the title "Tokdash is rebuilding after an update" and the body "The server was
+  just updated and is re-reading its data; this can take a few minutes. Backing off
+  automatically." Behavior (backoff, last-good data) is rule 5 either way.
+- Dots: `starting` and `restarting` are amber (busy); every other class is red.
+  Retry + Settings show for every red class; the amber classes retry on their own.
+- Route retry (Client behavior rules) applies to the transport classes (`not_running`,
+  `unreachable`, `timed_out`, `tls`); an HTTP answer is never hidden by retrying another
+  address of the same daemon.
+- Multi-server: when every enabled server failed, show the class they share, or the
+  generic `timed_out` banner ("Tokdash is not reachable") when they differ.
 
 ## Refresh cadence
 
@@ -799,6 +850,109 @@ available: v{latest}". `enabled == false` means the server's owner has not
 given update-check consent: render nothing, and never try to change that (the
 consent POST is web-only). Failures are silent.
 
+### Server update (the one write)
+
+Settings -> **Server update** updates the Tokdash server behind one configured server
+entry by driving the dashboard's own click-to-update machinery
+(`docs/guides/ONBOARDING.md` -> "Dashboard updates"). The companion installs nothing,
+builds no command and never touches a package manager: eligibility, the shared update
+lock, the isolated helper and the job journal are the same server code the dashboard
+and `tokdash update` use. Fixtures `fixtures/update-*.json`; cases
+`expected/server-update.json`.
+
+**One server, named.** The section acts on exactly one entry: the one picked in its
+server menu (with one server configured, that one). Its label is on every line and on
+the button ("Update wsl to v2.7.9"). Changing the pick re-inspects; nothing is ever
+sent to another configured server. Requests go to that entry's address - a loopback
+route of the same daemon first, else the route the flyout is using, else `baseUrl`.
+Right before the POST the client re-reads `/health` there and refuses when its
+`service` is not `tokdash` or its `instance_id` differs from the entry's recorded one:
+that address now reaches a different install.
+
+**Inspection is read-only.** Opening Settings (or picking a server) sends `GET /health`
+and `GET /api/update/capability` and nothing else: no token fetch, no session, and
+never `want_csrf` (it rotates server state).
+
+**Plane.** `capability.plane` says which write path the server accepts: `local`
+(loopback, `ssh -L`, or a Tailscale Serve request from a signed-in user's device) or
+`remote` (the pinned `TOKDASH_UPDATE_ORIGIN`, which needs pairing). A server that
+predates `plane` is `local` when the base URL's host is loopback and `remote` otherwise
+(such a server refused every other caller with 403).
+
+| Capability answer | State | Headline / content |
+|---|---|---|
+| 404, 405, 410, 501 | `unsupported` | "{server}'s Tokdash is too old to update from the companion." + copyable `tokdash update` |
+| 403 | `not_allowed` | "{server} only accepts updates from its own machine or a paired dashboard." + copyable `tokdash update` |
+| 401 | `unauthorized` | "{server} refused the companion (HTTP 401: {code})." (without a code: "(HTTP 401)") |
+| any other failure | `unavailable` | the connection-problem title |
+| `latest_job` not terminal | `running` | progress (below), joined rather than started |
+| `eligible == false` | `ineligible` | "{server} can't update itself from here." + `reason` + copyable `manual_command` |
+| `target == null` and `update_check_enabled == false` | `checks_off` | "{server} runs v{current}. Update checks are off on this server." + copyable `manual_command` |
+| `target == null` | `up_to_date` | "{server} is up to date (v{current})." |
+| `plane == remote`, and not paired in this app run or `enrolled == false` | `needs_pairing` | "{server} runs v{current}. v{target} is available." + pairing-code field |
+| otherwise | `available` | the same headline + button "Update {server} to v{target}" |
+
+Under `available`, a failed `latest_job` whose `to_version` equals `target` adds
+"Last attempt failed ({failed_phase}): {message}", so a retry is an informed click.
+
+**Authorization** uses the server's two existing chains (`docs/SECURITY.md` -> "The
+one authenticated-write exception") and adds none:
+
+- *Local plane.* Right before the POST: `GET /api/csrf-token`, then
+  `POST /api/update/start` with `X-Tokdash-Token`. The token is not kept.
+- *Remote plane.* The user runs `tokdash update-enroll` on that server and types the
+  code into the section, which sends `POST /api/update/enroll {"code": ...}`. The
+  `tokdash_update_session` cookie value and the returned `csrf` are kept **in memory
+  only** (never on disk, never in settings), bound to that scheme + host, and sent
+  only over https. Start carries `Cookie` + `X-Tokdash-Csrf`; status reads carry the
+  cookie. Pairing happens only over https: on a plain-http address the section says
+  "Pairing needs {server}'s https address (its TOKDASH_UPDATE_ORIGIN): a pairing code
+  is never sent over plain http." with the copyable `tokdash update`, and sends no
+  code. A wrong or expired code is consumed server-side, so the field is cleared;
+  429 means wait a few minutes. A 403 on start here means the session is gone: drop
+  it and show the pairing field again.
+- Never an `Origin` header (unchanged rule), never `want_csrf`.
+
+**Start** is `POST /api/update/start` with `{"version": "<target>", "client":
+"companion"}`; `client` only labels the job's `trigger`.
+
+| Answer | State |
+|---|---|
+| 202 `{job, attached: false}` | `running`, polling that job |
+| 200 `{job, attached: true}` | `running`, joined: "Joined an update started from {the terminal / the dashboard / another companion}." from `job.trigger` (`cli` / `dashboard` / `companion`) |
+| 400 `{detail}` | `failed`: "Update failed (request): {detail}" + copyable `tokdash update` |
+| 403 with `manual_command` | `ineligible` (eligibility changed since inspection) |
+| 403 without it, remote plane | `needs_pairing` |
+| 403 without it, local plane | `not_allowed` |
+| 401 | `unauthorized` |
+| 404, 405 | `unsupported` |
+| any other status | `failed` with `detail`, or the status when there is none |
+| no answer, a cut-off body, or a 2xx without `job.id` | `recovering`: the click may well have started the update, which stops this very server. Poll `GET /api/update/capability` (2 s, x1.5 per miss up to 10 s, at most 90 misses) and adopt its `latest_job`; never send a second POST on the user's behalf |
+
+The server's shared lock does the rest: a start while a CLI, dashboard or other
+companion update runs attaches to that job instead of starting a second one.
+
+**Progress and restart.** Poll `GET /api/update/status?job=<id>` every 2 s (x1.5 per
+failed poll, up to 10 s). Four steps mirror the dashboard - "Stopping the service",
+"Backing up usage data", "Installing v{target}", "Restarting and verifying" - with
+`ready` counted as the last and none shown for `accepted`/`preflight`; the line under
+the headline names the current one ("Preparing the update" before the first). A failed
+poll of class `not_running`, `unreachable`, `timed_out`, `starting`, `malformed` or HTTP
+502/504 is the planned outage: the line reads "{server} is restarting. Reconnecting…",
+and while the job runs the flyout shows that server's failures as `restarting`, never
+as offline. After 90 failed polls in a row the state is `outcome_unknown`: "This server
+has not come back yet. Check it on the host; the updater keeps a log under its data
+directory."
+
+| Terminal job | State |
+|---|---|
+| `succeeded` | "{server} updated to v{result_version}."; the flyout refreshes at once |
+| `failed` | "Update failed ({failed_phase}): {message}" + copyable `manual_command`; "Try again" re-inspects and is offered while the target is still newer |
+
+**Never:** poll capability or status outside an open Settings window or a running job;
+send anything to a server other than the picked one; repeat a POST without a click;
+persist the pairing session.
+
 ## Low-quota notifications
 
 - Opt-in, default off.
@@ -855,6 +1009,8 @@ pinned under the English locale; both suites run cases in English.
 | `loading` | today | all pending | "Connecting…"; skeletons (on a period switch: only after ~150 ms in flight, previous data held until then); segment stays visible; no spinner |
 | `provider-error` | today | usage-today + quota-provider-error | All view: "Couldn't refresh - showing last known" under the failed provider, rows still visible; Low prefixes ⚠ on its low row; no credits row (quota fixture has none) |
 | `partial-failure` | today | usage-today + quota-partial-failure | MiniMax header warns; row ⚠ only on `cn_general_5h`; notifications fire for `global_general_5h`, suppressed for `cn_general_5h` |
+| `connection-problems` | - | per failure: refused, unreachable, DNS, timeout, TLS, 401/403, 503, 500/502, 404, malformed | class, header label, dot, banner title/body and actions per row; `restarting` while that server is being updated; the rebuilding wording for a 503 after a version change |
+| `server-update` | - | `update-*` fixtures | Server update: inspection states per capability answer, start answers (accepted, attached to a CLI job, stale target, ineligible, lost session, lost response), progress polls (steps, planned outage, success, failure) and the request shapes |
 
 ## Freshness text
 

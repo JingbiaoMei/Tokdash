@@ -1,60 +1,73 @@
-# Tokdash Companion 1.1.0
+# Tokdash Companion 1.2.0
 
-A feature release for both tray apps. The flyout now reads the calendar instead
-of three fixed buckets, the multi-server settings speak the dashboard's
-host-and-address language, and the settings window on each platform was rebuilt
-around the controls it actually needs.
+A release about connections and updates. The tray app now says why a server
+can't be reached, can start that server's own update from Settings, and, for the
+first time, updates itself from a signed release. New one-line installers set
+it up on macOS and Windows.
 
 ## Changes
 
-- **Calendar periods.** The period segment is `Day / Week / Month / Year` and
-  each one is a calendar-aligned window: this week, this month, the year to
-  date. The arrows step to the previous and next window, and every window
-  carries its own tokens, cost, estimated active time and comparison against the
-  equal window before it, plus per-server rows when more than one server is
-  enabled. The selected period persists. The day segment now reads `Day` on both
-  platforms.
-- **Instant navigation.** An arrow click updates the selected date and draws the
-  loading placeholders at once instead of waiting on the round trip, and a
-  refresh that was cancelled by a newer one can no longer land on top of it.
-- **Activity glance.** An optional strip under the hero: 24 hourly bars for
-  today, a per-day histogram for the week, and the contribution grid for month
-  and year. With several servers enabled each contributes its own series. Every
-  face is optional — a source the connected server does not serve hides that
-  face rather than drawing a zero.
-- **Configurable rankings.** Choose how many top-tool and top-model rows the
-  flyout prints. macOS gets a slider in Settings, Windows a slim slider in the
-  same place.
-- **Reset credits, both providers.** Codex credit expiry as before, and Claude
-  Code limit resets, which arrive from the server as of Tokdash 2.6.3. The
-  notice stays on one line and scrolls in its own viewport when it overflows;
-  reduced-motion settings stop the scroll and keep the full text as a tooltip.
-- **Provider and tool marks.** Ranked rows wear the agent's own mark.
-- **Servers group by host.** Settings keeps one entry per machine and gives it a
-  row per address, each with its own reachability and latency, automatic or
-  preferred routing, and failover that moves only once the next address proves
-  the same daemon identity. Two addresses of one live Tokdash contribute their
-  usage once, and **Open Dashboard** follows the address that is actually
-  serving. Existing single-address settings migrate unchanged, and servers that
-  do not identify themselves stay supported as single-address hosts.
-- **Settings rebuilt.** macOS: the window opens taller within the visible
-  screen, rank rows use a slider, and an enabled switch stays blue while it is
-  off. Windows: rounded fields and buttons, blue switches, compact dropdowns, a
-  clear primary **Save**, and a six-pixel rounded scrollbar thumb with a larger
-  hit area shared with the quota lists. Keyboard focus and high-contrast colours
-  are preserved.
-- **A tighter Mac flyout.** Fixed-width scrolling date label that stays inside
-  the panel, closer section spacing, and no freshness/Quit footer — **Quit**
-  remains in the flyout's right-click menu.
-- **Fixed:** an optimised macOS build could report a reachable server as
-  unreachable in a multi-server setup. Concurrent health responses now survive
-  the optimised refresh.
+- **Connection problems have names.** "Offline" used to cover every failure.
+  Each server now shows what went wrong:
+
+  | What happened | Shown as |
+  |---|---|
+  | Connection refused | **Not running**, with `tokdash serve` as the hint |
+  | DNS failure or unreachable host | **Can't reach this server** |
+  | TLS failure | **Certificate error** |
+  | HTTP 401 / 403 | **Not authorized**, keeping the server's error code |
+  | HTTP 503 | **Busy**, or **rebuilding after an update** within 15 minutes of a version change |
+  | Other 5xx | **Server error**, with a gateway hint for 502 / 504 |
+  | 400 / 404 / 405 / 410 / 422 / 501 | **Incompatible server** |
+  | A reply that isn't the expected JSON | **Bad response** |
+  | Timeout | **Offline** |
+
+  A server that is being updated reads **Restarting**, never Offline. With
+  several servers, the summary names the shared cause when every server failed
+  the same way.
+- **Settings > Server update.** When the selected server has a Tokdash update,
+  one click asks that server to run its own updater. This is the companion's
+  only write to a server, and it happens only on your click. It checks first
+  that the address still reaches the same install, joins an update that is
+  already running instead of starting a second, and follows the job until the
+  server is back. A local server is authorized the way the dashboard is. A
+  remote one needs a pairing code from `tokdash update-enroll` on that machine;
+  the session it opens is held in memory and sent only over https. Where an
+  update can't run from here, the panel offers a copyable `tokdash update`.
+- **Install and restart.** Direct-download builds update themselves from
+  Settings > Updates. The download is installed only if its signature verifies
+  against a key built into the app and it reports the version the release
+  claims. The new copy is staged next to the running one and swapped in. If
+  anything fails, including a crash mid-swap, the previous version is put back.
+  Settings and launch at login are kept. Microsoft Store installs stay
+  Store-managed and never self-update. Neither do copies run from the DMG or
+  Downloads, read-only folders, or developer builds.
+- **One-line installers.** Both install or upgrade the companion in place and
+  verify the signature first:
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/companion/install/install.sh | bash
+  ```
+
+  ```powershell
+  irm https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/companion/install/install.ps1 | iex
+  ```
+
+  `--server URL` (`-Server URL`) points a new install at another Tokdash.
+  `--with-backend` (macOS) also sets up the server through `pipx install tokdash`
+  and `tokdash setup`. `--uninstall` (`-Uninstall`) removes the companion. The
+  installers leave a Store install alone.
+- **Update checks are opt-in again.** 1.1.0 switched automatic checks on by
+  default, which its own privacy policy said it would not do. The choice now
+  lives under a new setting that starts off, so you are asked once. **Check
+  now** always works.
+- **Hermes** rows wear the official Hermes mark.
 
 ## Server compatibility
 
-The companion still works against Tokdash `1.5.2` or newer. Four surfaces light
-up only against newer servers, and each hides itself when the connected server
-is older rather than showing a zero:
+The companion still works against Tokdash `1.5.2` or newer. Some surfaces need a
+newer server, and each hides itself or falls back when the connected server is
+older:
 
 | Feature | Needs Tokdash |
 |---|---|
@@ -62,22 +75,36 @@ is older rather than showing a zero:
 | Contribution grid (month, year) | `2.5.0` |
 | Per-account quota attribution | `2.5.3` |
 | Claude Code limit resets | `2.6.3` |
+| Settings > Server update | `2.6.9`; older servers get `tokdash update` to copy |
 
-Update checks remain optional. They never download or install software;
-**View update** opens the validated Tokdash GitHub release page in the default
-browser.
+## Updating from 1.1.0
+
+1.1.0 has no updater, so move to 1.2.0 once by hand or with the installer:
+
+- **Installer:** run the one-line command above. It upgrades in place and keeps
+  your settings.
+- **macOS by hand:** quit Tokdash Companion, open the DMG, drag the app to
+  Applications, and choose **Replace**.
+- **Windows portable by hand:** turn off launch at login, quit, replace the
+  extracted folder, and turn launch at login back on.
+
+From 1.2.0 on, later releases install from Settings > Updates > **Install and
+restart**.
 
 ## Important: unsigned binaries
 
-These binaries are **not code signed**. GitHub hosting and `SHA256SUMS` verify
-the downloaded files against this release, but they do not establish an
-operating-system-trusted publisher.
+These binaries are **not code signed** by Apple or Microsoft. The `.sig` files
+are this project's own update signatures. The in-app updater and the installers
+check them. They are not an operating-system code signature.
 
-- macOS Gatekeeper will warn that Apple cannot verify the developer. If you
-  trust this repository and the checksum, Control-click the app, choose
-  **Open**, and confirm **Open**.
-- Windows SmartScreen may show an unknown-publisher warning. If you trust this
-  repository and the checksum, choose **More info**, then **Run anyway**.
+- A copy the app or the installer downloads carries no quarantine flag on
+  macOS and no Mark of the Web on Windows, so Gatekeeper and SmartScreen do not
+  assess it. The signature check stands in for them.
+- A DMG or ZIP you download in a browser is still assessed. macOS Gatekeeper
+  will warn that Apple cannot verify the developer: if you trust this repository
+  and the checksum, Control-click the app, choose **Open**, and confirm
+  **Open**. Windows SmartScreen may show an unknown-publisher warning: choose
+  **More info**, then **Run anyway**.
 - Do not download these binaries from mirrors or third-party sites.
 
 The Microsoft Store build is signed by the Store during certification and is not
@@ -85,18 +112,14 @@ covered by this policy.
 
 ## Assets
 
-- `Tokdash-Companion-1.1.0-macos-universal-unsigned.dmg` supports Apple Silicon
+- `Tokdash-Companion-1.2.0-macos-universal-unsigned.dmg` supports Apple Silicon
   and Intel Macs on macOS 14 or newer.
-- `Tokdash-Companion-1.1.0-windows-x64-unsigned.zip` is a self-contained Windows
+- `Tokdash-Companion-1.2.0-windows-x64-unsigned.zip` is a self-contained Windows
   11 x64 portable build. Windows 11 on Arm may run it through x64 emulation.
+- `.sig` files: the detached update signature for each binary.
 - `SHA256SUMS` covers both downloadable binaries.
 
-To update on macOS, quit Tokdash Companion, open the DMG, drag the app to
-Applications, and choose **Replace**. To update the portable Windows build,
-disable launch at login, quit, replace the extracted directory, and re-enable
-it. Existing settings migrate automatically, including the new per-host server
-grouping.
-
 The companion has no telemetry, credential discovery, or port scanning. It
-connects only to Tokdash endpoints configured by the user and, for manual or
-opted-in update checks, GitHub's public releases API.
+connects only to the Tokdash endpoints you configure; to GitHub's public
+releases API when you check for updates or turn on automatic checks; and to the
+release download when you click **Install and restart**.

@@ -19,6 +19,27 @@ set -o pipefail
 TOKDASH_URL="${TOKDASH_URL:-http://127.0.0.1:55423}"
 PERIOD="${TOKDASH_STATUSLINE_PERIOD:-today}"   # today | 3days | week | 14days | month | year | all
 
+# Access token, only for a server started with one (TOKDASH_ACCESS_TOKEN_FILE or
+# TOKDASH_ACCESS_TOKEN on the server) that answers this script with 401: a server on
+# another machine, or one run with TOKDASH_ACCESS_TOKEN_LOOPBACK=require. Point
+# TOKDASH_ACCESS_TOKEN_FILE at the same file. The token reaches curl through stdin
+# (`-K -`), never its command line, where any local user could read it with `ps`.
+tokdash_get() {
+  local token=""
+  if [ -n "${TOKDASH_ACCESS_TOKEN_FILE:-}" ] && [ -r "$TOKDASH_ACCESS_TOKEN_FILE" ]; then
+    token=$(tr -d '[:space:]' < "$TOKDASH_ACCESS_TOKEN_FILE")
+  elif [ -n "${TOKDASH_ACCESS_TOKEN:-}" ]; then
+    token="$TOKDASH_ACCESS_TOKEN"
+  fi
+  if [ -n "$token" ]; then
+    token=${token//\\/\\\\}
+    token=${token//\"/\\\"}
+    printf 'header = "Authorization: Bearer %s"\n' "$token" | curl -s -m 1 -K - "$1" 2>/dev/null
+  else
+    curl -s -m 1 "$1" 2>/dev/null
+  fi
+}
+
 # Claude Code feeds the statusline a JSON blob on stdin.
 input=$(cat)
 MODEL=$(printf '%s' "$input" | jq -r '.model.display_name // "?"')
@@ -35,7 +56,7 @@ fmt_tok() {
 
 # Fetch the period totals. -m 1 keeps the bar responsive if tokdash is mid-restart.
 TOKDASH_STR=""
-JSON=$(curl -s -m 1 "${TOKDASH_URL}/api/usage?period=${PERIOD}" 2>/dev/null)
+JSON=$(tokdash_get "${TOKDASH_URL}/api/usage?period=${PERIOD}")
 if [ -n "$JSON" ]; then
   TOK=$(printf '%s' "$JSON" | jq -r '.total_tokens // 0' 2>/dev/null)
   COST=$(printf '%s' "$JSON" | jq -r '.total_cost // 0' 2>/dev/null)

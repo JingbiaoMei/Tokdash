@@ -1,3 +1,4 @@
+using System.IO;
 using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
@@ -15,9 +16,11 @@ namespace TokdashCompanion;
 /// releases and filters by tag.
 ///
 /// No credentials are sent (public endpoint, unauthenticated 60 req/hour/IP), and the check
-/// never downloads or installs anything - releases are unsigned, so the only action offered
-/// is opening the release page in the browser. Mirrors <c>UpdateChecker.swift</c> on macOS;
-/// the pure helpers below are pinned to the same cases in both test suites.
+/// itself never downloads or installs anything. Installing is a separate, explicit action
+/// (<see cref="SelfUpdater"/>): it runs only when the user clicks Install, and only accepts an
+/// asset whose detached signature verifies against a key compiled into this app. Mirrors
+/// <c>UpdateChecker.swift</c> on macOS; the pure helpers below are pinned to the same cases
+/// in both test suites.
 /// </summary>
 public static class UpdateChecker
 {
@@ -245,6 +248,18 @@ public sealed class GitHubRelease
     [JsonPropertyName("draft")] public bool Draft { get; set; }
     [JsonPropertyName("prerelease")] public bool Prerelease { get; set; }
     [JsonPropertyName("html_url")] public string? HtmlUrl { get; set; }
+    /// <summary>Only the self-updater reads these, to find the platform asset and its
+    /// detached signature. Absent means none, not a decode failure.</summary>
+    [JsonPropertyName("assets")] public List<GitHubReleaseAsset> Assets { get; set; } = [];
+}
+
+/// <summary>One release asset. Only the name and size are used; the download URL is
+/// rebuilt from the parsed version and a name that passed a strict pattern, so no
+/// server-supplied URL is ever fetched.</summary>
+public sealed class GitHubReleaseAsset
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("size")] public long Size { get; set; }
 }
 
 public interface IUpdateClient
@@ -252,15 +267,25 @@ public interface IUpdateClient
     Task<List<GitHubRelease>> FetchReleasesAsync(CancellationToken ct = default);
 }
 
+/// <summary>What the self-updater needs from the network: the releases list (to find the
+/// asset) and a bounded HTTPS download to a file.</summary>
+public interface IUpdateDownloader : IUpdateClient
+{
+    Task DownloadAsync(Uri uri, string destination, long maxBytes, IProgress<double>? progress, CancellationToken ct = default);
+}
+
 /// <summary>
 /// Fetches the releases list. Separate from <see cref="TokdashClient"/> on purpose: this
 /// talks to a third party, and a GitHub failure must never touch Tokdash connection state.
 /// </summary>
-public sealed class GitHubReleasesClient : IUpdateClient, IDisposable
+public sealed class GitHubReleasesClient : IUpdateDownloader, IDisposable
 {
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
     private readonly HttpClient _http;
+    // Asset downloads get their own client: a 70 MB ZIP cannot finish inside the API
+    // client's 15 s budget, and the API's Accept header does not belong on a file fetch.
+    private readonly Lazy<HttpClient> _download;
     private readonly string _endpoint;
 
     public GitHubReleasesClient(string endpoint = UpdateChecker.ReleasesEndpoint)
@@ -272,6 +297,61 @@ public sealed class GitHubReleasesClient : IUpdateClient, IDisposable
         _http.DefaultRequestHeaders.Add("User-Agent", $"TokdashCompanion/{UpdateChecker.CurrentVersion}");
         _http.DefaultRequestHeaders.Add("Accept", "application/vnd.github+json");
         _http.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2022-11-28");
+        _download = new Lazy<HttpClient>(() =>
+        {
+            // HttpClientHandler follows redirects (github.com hands the file to its CDN)
+            // but never from HTTPS down to HTTP.
+            var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+            client.DefaultRequestHeaders.Add("User-Agent", $"TokdashCompanion/{UpdateChecker.CurrentVersion}");
+            return client;
+        });
+    }
+
+    /// <summary>
+    /// Stream one release asset to <paramref name="destination"/>, refusing anything that is
+    /// not HTTPS end to end or grows past <paramref name="maxBytes"/>. The file is written
+    /// fresh (CreateNew), so a stale file of the same name can never stand in for it.
+    /// </summary>
+    public async Task DownloadAsync(Uri uri, string destination, long maxBytes, IProgress<double>? progress, CancellationToken ct = default)
+    {
+        if (uri.Scheme != Uri.UriSchemeHttps) throw new SelfUpdateException(SelfUpdateError.Download, "not https");
+        using var req = new HttpRequestMessage(HttpMethod.Get, uri);
+        req.Headers.Accept.ParseAdd("application/octet-stream");
+        try
+        {
+            using var resp = await _download.Value.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (!resp.IsSuccessStatusCode)
+                throw new SelfUpdateException(SelfUpdateError.Download, $"HTTP {(int)resp.StatusCode}");
+            if (resp.RequestMessage?.RequestUri is { } final && final.Scheme != Uri.UriSchemeHttps)
+                throw new SelfUpdateException(SelfUpdateError.Download, "redirected off https");
+            long? length = resp.Content.Headers.ContentLength;
+            if (length is > 0 && length.Value > maxBytes)
+                throw new SelfUpdateException(SelfUpdateError.Download, "too large");
+            await using var input = await resp.Content.ReadAsStreamAsync(ct);
+            await using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            var buffer = new byte[81920];
+            long total = 0;
+            int read;
+            while ((read = await input.ReadAsync(buffer, ct)) > 0)
+            {
+                total += read;
+                if (total > maxBytes) throw new SelfUpdateException(SelfUpdateError.Download, "too large");
+                await output.WriteAsync(buffer.AsMemory(0, read), ct);
+                if (length is > 0) progress?.Report(Math.Min(1.0, (double)total / length.Value));
+            }
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new SelfUpdateException(SelfUpdateError.Download, "timeout");
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new SelfUpdateException(SelfUpdateError.Download, ex.Message);
+        }
+        catch (IOException ex)
+        {
+            throw new SelfUpdateException(SelfUpdateError.Download, ex.Message);
+        }
     }
 
     public async Task<List<GitHubRelease>> FetchReleasesAsync(CancellationToken ct = default)
@@ -310,5 +390,9 @@ public sealed class GitHubReleasesClient : IUpdateClient, IDisposable
         }
     }
 
-    public void Dispose() => _http.Dispose();
+    public void Dispose()
+    {
+        _http.Dispose();
+        if (_download.IsValueCreated) _download.Value.Dispose();
+    }
 }

@@ -15,9 +15,13 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from . import detect, launchd, manifest, paths, runtime, service_base, systemd, tailscale, winsched
+from .setup_i18n import tr as _t
 
 DEFAULT_PORT = 55423
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+# The remote-access note starts with this, translated; the setup result drops the note by
+# this prefix once Tailscale Serve has printed the real tailnet URL.
+REMOTE_ACCESS_PREFIX = "Remote access (optional, explicit):"
 
 
 @dataclass
@@ -89,30 +93,33 @@ def build_setup_plan(opts: Options, detection: Dict[str, Any]) -> Dict[str, Any]
 
     # --auto stays strictly local-only: it must never configure a non-loopback exposure.
     if opts.auto and not loopback:
-        blockers.append(
-            f"--auto refuses to bind {bind} (non-loopback). Re-run interactively to confirm remote exposure."
-        )
+        blockers.append(_t(
+            "--auto refuses to bind {bind} (non-loopback). Re-run interactively to confirm remote exposure.",
+            bind=bind,
+        ))
     elif not loopback:
-        warnings.append(
-            f"Binding {bind} exposes an UNAUTHENTICATED API. Write endpoints stay disabled unless "
-            "bound to loopback; prefer `tailscale serve` or `ssh -L` for remote access."
-        )
+        warnings.append(_t(
+            "Binding {bind} exposes an UNAUTHENTICATED API. Write endpoints stay disabled unless "
+            "bound to loopback; prefer `tailscale serve` or `ssh -L` for remote access.",
+            bind=bind,
+        ))
 
     # Runtime.
     rt = runtime.resolve(opts.runtime, detection)
     if rt["error"]:
         blockers.append(rt["error"])
     if rt.get("needs_create"):
-        changes.append(f"create managed venv at {paths.managed_venv_dir()} and install Tokdash")
+        changes.append(_t("create managed venv at {path} and install Tokdash", path=paths.managed_venv_dir()))
     elif rt.get("kind") == "existing" and not rt.get("owned_by_setup"):
         # The service will be pinned to the launching interpreter. Warn when that looks
         # like a churn-prone env (conda/virtualenv), where `--runtime venv` is safer.
         py = (rt.get("python") or "").lower()
         if any(s in py for s in ("conda", "miniforge", "mamba", "/envs/", "virtualenv")) or "/.venv/" in py:
-            notes.append(
-                f"The service will use the current interpreter ({rt.get('python')}). If that is a "
-                "throwaway/conda env, prefer `--runtime venv` so the service survives env changes."
-            )
+            notes.append(_t(
+                "The service will use the current interpreter ({python}). If that is a "
+                "throwaway/conda env, prefer `--runtime venv` so the service survives env changes.",
+                python=rt.get("python"),
+            ))
 
     # Service type (resolved first so the port check knows whether a service will bind).
     service = _resolve_service(opts, detection, blockers, notes)
@@ -158,40 +165,57 @@ def build_setup_plan(opts: Options, detection: Dict[str, Any]) -> Dict[str, Any]
     if port_info.get("open") and not port_is_ours and not force_replacing_unmarked_systemd:
         if port_info.get("is_tokdash"):
             holder = detect.port_holder_process(requested_port)
-            holder_part = f", held by {holder}" if holder else ""
             if holder and "wslrelay" in holder.lower():
-                busy_reason = (
-                    f"already serving another Tokdash install{holder_part} — a WSL distro "
-                    "mirrors its localhost onto this port"
+                busy_reason = _t(
+                    "already serving another Tokdash install, held by {holder} — a WSL distro "
+                    "mirrors its localhost onto this port",
+                    holder=holder,
                 )
+            elif holder:
+                busy_reason = _t("already serving another Tokdash install, held by {holder}", holder=holder)
             else:
-                busy_reason = f"already serving another Tokdash install{holder_part}"
+                busy_reason = _t("already serving another Tokdash install")
         else:
-            busy_reason = "(not Tokdash)"
+            busy_reason = _t("(not Tokdash)")
     if port_info.get("open"):
         if port_is_ours:
-            notes.append(f"Port {requested_port} already serves Tokdash; setup will point the service at it.")
+            notes.append(_t(
+                "Port {port} already serves Tokdash; setup will point the service at it.", port=requested_port
+            ))
         elif force_replacing_unmarked_systemd:
-            notes.append(
-                f"Port {requested_port} is busy, but --force will replace the existing unmarked "
-                f"tokdash.service at {existing_systemd_unit} and restart it."
-            )
+            notes.append(_t(
+                "Port {port} is busy, but --force will replace the existing unmarked "
+                "tokdash.service at {unit} and restart it.",
+                port=requested_port,
+                unit=existing_systemd_unit,
+            ))
         elif opts.auto:
             free = detect.find_free_port(requested_port + 1)
             if free is None:
-                blockers.append(f"port {requested_port} is busy and no free port was found nearby.")
+                blockers.append(_t("port {port} is busy and no free port was found nearby.", port=requested_port))
             else:
                 port = free
-                notes.append(f"Port {requested_port} is busy: {busy_reason}; auto-picked {free}.")
+                notes.append(_t(
+                    "Port {port} is busy: {reason}; auto-picked {free}.",
+                    port=requested_port,
+                    reason=busy_reason,
+                    free=free,
+                ))
         elif service["type"] != "none":
             # A service we're about to enable+start would crash-loop on a taken port, and
             # `systemctl enable --now` often still returns 0 — so refuse rather than write a
             # unit that can't bind and mis-report success.
-            blockers.append(
-                f"Port {requested_port} is busy: {busy_reason}; re-run with --port <free> or --auto to auto-pick."
-            )
+            blockers.append(_t(
+                "Port {port} is busy: {reason}; re-run with --port <free> or --auto to auto-pick.",
+                port=requested_port,
+                reason=busy_reason,
+            ))
         else:
-            warnings.append(f"Port {requested_port} is busy: {busy_reason}; `tokdash serve` will need a free --port.")
+            warnings.append(_t(
+                "Port {port} is busy: {reason}; `tokdash serve` will need a free --port.",
+                port=requested_port,
+                reason=busy_reason,
+            ))
 
     data_dir = paths.data_dir()
     env_data_dir = None if paths.is_default_data_dir() else str(data_dir)
@@ -205,17 +229,18 @@ def build_setup_plan(opts: Options, detection: Dict[str, Any]) -> Dict[str, Any]
         # hand-installed tokdash.service requires --force.
         existing_unit = existing_systemd_unit
         if existing_unit and not systemd.unit_is_managed(Path(existing_unit)) and not opts.force:
-            blockers.append(
-                f"{existing_unit} already exists and was not created by tokdash setup; refusing to "
-                "overwrite it. Re-run with --force to replace it, or remove it first."
-            )
+            blockers.append(_t(
+                "{path} already exists and was not created by tokdash setup; refusing to "
+                "overwrite it. Re-run with --force to replace it, or remove it first.",
+                path=existing_unit,
+            ))
         marker_id = manifest.new_marker_id()
         unit_text = systemd.render_unit(
             rt["command"], bind, port, marker_id=marker_id, env_data_dir=env_data_dir
         )
         unit_path = paths.systemd_unit_path()
-        changes.append(f"write {unit_path}")
-        changes.append("enable + start the systemd user service")
+        changes.append(_t("write {path}", path=unit_path))
+        changes.append(_t("enable + start the systemd user service"))
         service_block = {
             "type": "systemd-user",
             "unit": str(unit_path),
@@ -227,17 +252,18 @@ def build_setup_plan(opts: Options, detection: Dict[str, Any]) -> Dict[str, Any]
         # Same overwrite guard as systemd: refuse an unmarked, hand-installed plist.
         existing_plist = detection["existing_service"].get("launchd_plist")
         if existing_plist and not launchd.plist_is_managed(Path(existing_plist)) and not opts.force:
-            blockers.append(
-                f"{existing_plist} already exists and was not created by tokdash setup; refusing to "
-                "overwrite it. Re-run with --force to replace it, or remove it first."
-            )
+            blockers.append(_t(
+                "{path} already exists and was not created by tokdash setup; refusing to "
+                "overwrite it. Re-run with --force to replace it, or remove it first.",
+                path=existing_plist,
+            ))
         marker_id = manifest.new_marker_id()
         unit_text = launchd.render_plist(
             rt["command"], bind, port, marker_id=marker_id, env_data_dir=env_data_dir
         )
         plist_path = paths.launchd_plist_path()
-        changes.append(f"write {plist_path}")
-        changes.append("load + start the launchd user agent")
+        changes.append(_t("write {path}", path=plist_path))
+        changes.append(_t("load + start the launchd user agent"))
         service_block = {
             "type": "launchd",
             "unit": str(plist_path),
@@ -249,17 +275,18 @@ def build_setup_plan(opts: Options, detection: Dict[str, Any]) -> Dict[str, Any]
         # Same overwrite guard as systemd/launchd: refuse an unmarked, hand-installed task.
         existing_task = detection["existing_service"].get("winsched_task")
         if existing_task and not winsched.task_is_managed(Path(existing_task)) and not opts.force:
-            blockers.append(
-                f"{existing_task} already exists and was not created by tokdash setup; refusing to "
-                "overwrite it. Re-run with --force to replace it, or remove it first."
-            )
+            blockers.append(_t(
+                "{path} already exists and was not created by tokdash setup; refusing to "
+                "overwrite it. Re-run with --force to replace it, or remove it first.",
+                path=existing_task,
+            ))
         marker_id = manifest.new_marker_id()
         unit_text = winsched.render_task(
             rt["command"], bind, port, marker_id=marker_id, env_data_dir=env_data_dir
         )
         task_path = paths.winsched_task_path()
-        changes.append(f"write {task_path}")
-        changes.append("register + start the Windows Task Scheduler task")
+        changes.append(_t("write {path}", path=task_path))
+        changes.append(_t("register + start the Windows Task Scheduler task"))
         service_block = {
             "type": "winsched",
             "unit": str(task_path),
@@ -268,23 +295,25 @@ def build_setup_plan(opts: Options, detection: Dict[str, Any]) -> Dict[str, Any]
             "marker": manifest.marker_token(marker_id),
         }
     elif service["type"] == "none":
-        notes.append("No background service will be created; start Tokdash with `tokdash serve` (see the URL above for the bind/port).")
+        notes.append(_t(
+            "No background service will be created; start Tokdash with `tokdash serve` "
+            "(see the URL above for the bind/port)."
+        ))
 
     # Remote access is an explicit, opt-in choice; print the info in every mode (the
     # interactive wizard additionally offers to run Tailscale Serve). Writes stay disabled
     # while proxied because the forwarded Host is not in the loopback allowlist.
     if service["type"] != "none":
-        ts_hint = (
-            f"`{' '.join(tailscale.serve_command(port))}`"
-            if detection.get("tailscale")
-            else f"install Tailscale, then `{' '.join(tailscale.serve_command(port))}`"
-        )
-        notes.append(
-            f"Remote access (optional, explicit): {ts_hint}, or `ssh -L {port}:127.0.0.1:{port} <host>`. "
-            "Loopback writes stay protected; proxied writes are disabled by design."
-        )
+        serve = " ".join(tailscale.serve_command(port))
+        ts_hint = f"`{serve}`" if detection.get("tailscale") else _t("install Tailscale, then `{command}`", command=serve)
+        notes.append(_t(REMOTE_ACCESS_PREFIX) + " " + _t(
+            "{hint}, or `ssh -L {port}:127.0.0.1:{port} <host>`. "
+            "Loopback writes stay protected; proxied writes are disabled by design.",
+            hint=ts_hint,
+            port=port,
+        ))
 
-    changes.append(f"write manifest {paths.manifest_path()}")
+    changes.append(_t("write manifest {path}", path=paths.manifest_path()))
 
     url_host = "localhost" if bind in {"0.0.0.0", "::"} else bind
     # When blocked, the actions won't run — present them as blocked_changes, not changes,

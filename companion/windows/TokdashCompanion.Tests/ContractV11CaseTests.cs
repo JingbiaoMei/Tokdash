@@ -28,15 +28,18 @@ namespace TokdashCompanion.Tests;
 public class ContractV11CaseTests
 {
     /// <summary>Every case file in contract/expected/, plus the count guard below. The
-    /// expected/ directory currently holds exactly these 20 files; adding a case file
-    /// without wiring it here fails the count guard AND the "all files ran" guard.</summary>
+    /// expected/ directory currently holds exactly these 22 files; adding a case file
+    /// without wiring it here fails the count guard AND the "all files ran" guard.
+    /// connection-problems.json and server-update.json are tables rather than one store
+    /// cycle: ConnectionProblemTests and ServerUpdateTests execute them.</summary>
     private static readonly string[] AllCaseFiles =
     [
-        "active-zero.json", "busy.json", "credits.json", "delta-row-off.json",
+        "active-zero.json", "busy.json", "connection-problems.json", "credits.json", "delta-row-off.json",
         "empty.json", "glance-off.json", "healthy.json", "healthy-month.json",
         "healthy-week.json", "healthy-year.json", "histogram-off.json", "loading.json",
         "multi-server.json", "offline.json", "partial.json", "partial-failure.json",
-        "per-server.json", "provider-error.json", "quota-disabled.json", "wrong-service.json",
+        "per-server.json", "provider-error.json", "quota-disabled.json", "server-update.json",
+        "wrong-service.json",
     ];
 
     [TestMethod]
@@ -47,7 +50,7 @@ public class ContractV11CaseTests
         CollectionAssert.AreEqual(
             AllCaseFiles.OrderBy(x => x, StringComparer.Ordinal).ToList(), onDisk,
             "the loader and contract/expected/ must cover the same case files");
-        Assert.AreEqual(20, onDisk.Count, "expected-case count changed - wire the new case in");
+        Assert.AreEqual(22, onDisk.Count, "expected-case count changed - wire the new case in");
     }
 
     [DataTestMethod]

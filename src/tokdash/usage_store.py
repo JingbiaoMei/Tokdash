@@ -4,6 +4,7 @@ import inspect
 import json
 import logging
 import os
+import re
 import sqlite3
 import threading
 import hashlib
@@ -392,6 +393,31 @@ _INSIGHT_PROJECT_SQL = """
                 SUM(message_count) AS message_count_sum
             FROM usage_entries
         """
+
+
+# The folder Claude Code checks a subagent's worktree out to: agent-<agentId>,
+# the same name as the subagent's own log.
+_CLAUDE_AGENT_WORKTREE_NAME = re.compile(r"agent-[0-9a-f]{17}")
+
+
+def _claude_worktree_subagent_parent(path: str, project: str) -> Optional[str]:
+    """The parent transcript of a Claude subagent stored under an agent worktree's name.
+
+    Claude parsers before v5 named a subagent run in
+    ``<repo>/.claude/worktrees/agent-<id>`` after that folder: its own worktree
+    (``isolation: "worktree"``), or another agent's its parent session had moved
+    into. A reparse corrects the row, but not one whose log is gone (Claude deletes
+    transcripts after ``cleanupPeriodDays``, 30 by default) and that the durable
+    store still holds. Its parent ``<session>.jsonl`` record still names the repo,
+    and is the project the Sessions view already shows for the merged session.
+    """
+    if not _CLAUDE_AGENT_WORKTREE_NAME.fullmatch(project):
+        return None
+    head, name = os.path.split(path)
+    session_dir, folder = os.path.split(head)
+    if not name.endswith(".jsonl") or folder != "subagents" or not os.path.basename(session_dir):
+        return None
+    return session_dir + ".jsonl"
 
 
 def model_rank_key(row: dict[str, Any]) -> tuple[int, float, str]:
@@ -2994,10 +3020,11 @@ class UsageEntryStore:
         """
         rows = self._read_priced(
             lambda conn: conn.execute(
-                "SELECT file_path, raw_json FROM session_records"
+                "SELECT tool, file_path, raw_json FROM session_records"
             ).fetchall()
         )
         mapping: dict[str, str] = {}
+        claude_paths: list[str] = []
         for row in rows:
             path = str(row["file_path"] or "")
             if not path or path in mapping:
@@ -3010,7 +3037,13 @@ class UsageEntryStore:
                 project = record.get("project") if isinstance(record, dict) else None
                 if isinstance(project, str) and project and project != "unknown":
                     mapping[path] = project
+                    if row["tool"] == "claude":
+                        claude_paths.append(path)
                     break
+        for path in claude_paths:
+            parent = _claude_worktree_subagent_parent(path, mapping[path])
+            if parent is not None and parent in mapping:
+                mapping[path] = mapping[parent]
         return mapping
 
     def sync_session_files(

@@ -23,6 +23,10 @@
     // Present only when scripts/vendor_cjk_fonts.sh has vendored a CJK face;
     // the server leaves the placeholder empty otherwise. See assets.local_cjk_font_css.
     const cjkFontCss = "__TOKDASH_CJK_FONTS__";
+    // The language `tokdash setup` ran in (config.json "language"), filled in by the
+    // server. It stays the placeholder when the page is served any other way, and
+    // setupLang() ignores anything that is not a dashboard language.
+    window.TOKDASH_SETUP_LANG = "__TOKDASH_SETUP_LANG__";
     if (cjkFontCss.startsWith("/")) {
       document.write(`<link rel="stylesheet" href="${window.tokdashPath(cjkFontCss)}" />`);
     }
@@ -933,6 +937,9 @@
     .server-form-status[data-state="success"] { color: #267C4A; }
     .server-form-status[data-state="error"] { color: #D12F2F; }
     .server-form-status[data-state="testing"] { color: #A86720; }
+    .server-access-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; color: var(--color-muted); font-size: 11px; font-weight: 650; }
+    .server-access-row[hidden] { display: none; }
+    .server-access-row .btn { min-height: 32px; padding: 6px 11px; font-size: 12px; }
     .settings-preferences { margin-top: 8px; }
     .settings-panel .settings-install { margin-top: 10px; min-height: 40px; }
     /* Flat settings sheet: spacing and type carry the structure, so buttons
@@ -2175,6 +2182,19 @@
     .usage-report-bar i { display: block; height: 100%; background: var(--color-secondary); border-radius: 999px; }
     .usage-report-wk-row.is-peak .usage-report-bar i { background: var(--color-primary); }
     .usage-report-wk-row .v { font-size: 12px; text-align: right; color: var(--color-muted); }
+    /* Session habits (issue #97): four figures, two tables, a short list. */
+    .usage-report-habit-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    @media (max-width: 860px) { .usage-report-habit-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .usage-report-habit-block { margin-top: 18px; min-width: 0; }
+    .usage-report-habit-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 6px; }
+    .usage-report-habit-sub .h { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; color: var(--color-label); }
+    .usage-report-habit-sub .k { font-size: 11px; color: var(--color-muted); }
+    .usage-report-habit-model { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+    .usage-report-habit-model .usage-report-tile-name-label { max-width: 26ch; }
+    .usage-report-habit-model .t { font-size: 11px; color: var(--color-muted); white-space: nowrap; }
+    .usage-report-habit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+    .usage-report-habit-list li { font-size: 13px; line-height: 1.5; padding: 8px 12px; border: 1px solid var(--color-border); border-left: 3px solid var(--color-cta); border-radius: 10px; background: color-mix(in srgb, var(--color-cta) 7%, transparent); overflow-wrap: anywhere; }
+    .usage-report-habit-list li.is-quiet { border-left-color: var(--color-border); background: transparent; color: var(--color-muted); }
 
     /* Per-agent table. The cost header carries its own qualifier because the
        figure under it is a list-price equivalent, not a bill. */
@@ -5857,6 +5877,65 @@
             <div class="usage-report-when" id="usageReportWhen"></div>
           </section>
 
+          <section class="usage-report-panel" id="usageReportHabitsPanel">
+            <div class="usage-report-panel-head">
+              <span class="usage-report-panel-title" data-i18n="usageReportHabits">Session habits</span>
+            </div>
+            <p class="usage-report-notice" id="usageReportHabitsState" role="status" hidden></p>
+            <div id="usageReportHabitsBody">
+              <div class="usage-report-kpis usage-report-habit-kpis" id="usageReportHabitsKpis"></div>
+              <div class="usage-report-habit-block">
+                <div class="usage-report-habit-sub">
+                  <span class="h" data-i18n="usageReportByAgent">By agent</span>
+                  <span class="k" data-i18n="usageReportHabitsMedianP75">Per session: median · 75th percentile</span>
+                </div>
+                <div class="usage-report-agents-wrap">
+                  <table class="usage-report-agents" id="usageReportHabitsAgentsTable">
+                    <thead>
+                      <tr>
+                        <th scope="col" data-i18n="tool">Tool</th>
+                        <th scope="col" data-i18n="sessions">Sessions</th>
+                        <th scope="col" data-i18n="usageReportHabitsPerDayCol">Per day</th>
+                        <th scope="col" data-i18n="events" data-i18n-title="usageReportHabitsEventsHint">Events</th>
+                        <th scope="col" data-i18n="active" data-i18n-title="activeTimeHint">Active</th>
+                        <th scope="col" data-i18n="usageReportHabitsCache" data-i18n-title="usageReportHabitsCacheHint">Cache reuse</th>
+                      </tr>
+                    </thead>
+                    <tbody id="usageReportHabitsAgentsBody"></tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="usage-report-habit-block">
+                <div class="usage-report-habit-sub">
+                  <span class="h" data-i18n="usageReportHabitsContext">Context window by model</span>
+                </div>
+                <div class="usage-report-agents-wrap">
+                  <table class="usage-report-agents" id="usageReportHabitsModelsTable">
+                    <thead>
+                      <tr>
+                        <th scope="col" data-i18n="model">Model</th>
+                        <th scope="col" data-i18n="sessions">Sessions</th>
+                        <th scope="col" data-i18n="usageReportHabitsWindow" data-i18n-title="usageReportHabitsWindowHint">Window</th>
+                        <th scope="col" data-i18n="usageReportHabitsPeak" data-i18n-title="usageReportHabitsPeakHint">Peak prompt</th>
+                        <th scope="col" id="usageReportHabitsOverHead" data-i18n="usageReportHabitsOver">Near limit</th>
+                        <th scope="col" data-i18n="usageReportHabitsCache" data-i18n-title="usageReportHabitsCacheHint">Cache reuse</th>
+                      </tr>
+                    </thead>
+                    <tbody id="usageReportHabitsModelsBody"></tbody>
+                  </table>
+                </div>
+                <p class="usage-report-note" id="usageReportHabitsModelsNote"></p>
+              </div>
+              <div class="usage-report-habit-block">
+                <div class="usage-report-habit-sub">
+                  <span class="h" data-i18n="usageReportHabitsObservations">Observations</span>
+                </div>
+                <ul class="usage-report-habit-list" id="usageReportHabitsObservations"></ul>
+                <p class="usage-report-note" id="usageReportHabitsRules"></p>
+              </div>
+            </div>
+          </section>
+
           <section class="usage-report-panel">
             <div class="usage-report-panel-head">
               <span class="usage-report-panel-title" data-i18n="usageReportByAgent">By agent</span>
@@ -6585,11 +6664,16 @@
                       <p class="server-add-title" data-i18n="addAServer">Add a server</p>
                       <input id="serverUrlInput" class="ui-input" type="text" data-i18n-placeholder="serverUrl" placeholder="host:55423/tokdash" aria-describedby="serverFormStatus">
                       <input id="serverLabelInput" class="ui-input" type="text" data-i18n-placeholder="serverLabelOptional" placeholder="Name (optional)">
+                      <input id="serverTokenInput" class="ui-input" type="password" autocomplete="off" spellcheck="false" data-i18n-placeholder="serverAccessTokenOptional" data-i18n-aria="serverAccessTokenOptional" placeholder="Access token (optional)" aria-label="Access token (optional)">
                       <div class="server-form-actions">
                         <button id="testServerBtn" class="btn btn-ghost" type="button" data-i18n="testServer">Test</button>
                         <button id="addServerBtn" class="btn btn-primary" type="button" data-i18n="addServer">Add server</button>
                       </div>
                       <p id="serverFormStatus" class="server-form-status" data-state="neutral" aria-live="polite" data-i18n="serverHint">Check the URL, then test or add.</p>
+                    </div>
+                    <div id="accessSignOutRow" class="server-access-row" hidden>
+                      <span data-i18n="accessSignedIn">Signed in to this server with an access token</span>
+                      <button id="accessSignOutBtn" class="btn btn-ghost" type="button" data-i18n="accessSignOut">Sign out</button>
                     </div>
                   </section>
                   <div class="settings-preferences">
@@ -6721,7 +6805,12 @@
       let error;
       for (const url of candidates) {
         try { await probeServer(url); return { url }; }
-        catch (failure) { error = failure; }
+        catch (failure) {
+          // A server asking for its access token has answered: the address is right. The
+          // token itself is never sent while the scheme is still being guessed.
+          if (failure?.kind === 'auth') return { url };
+          error = failure;
+        }
       }
       // Do not persist a guessed protocol when neither endpoint could be verified.
       return { error: error?.message || t('serverTestNetworkError') };
@@ -7074,6 +7163,108 @@
     const serverRuntimeStatus = new Map();   // hostId -> last fan-out result
     const csrfTokensByServer = new Map();    // hostId -> CSRF token; a route change does not
                                              // change the process, so the token survives one
+
+    // ---- Access tokens for added servers ----------------------------------------------
+    // A server started with an access token answers reads from other machines only with
+    // `Authorization: Bearer <token>`. Each token is stored for the exact route URL it was
+    // entered for and attached only to requests under that URL: never to this page's own
+    // origin (which signs in with its HttpOnly cookie), never to another address of the same
+    // host, and never across a redirect. It lives in this origin's localStorage, so a script
+    // running on this origin could read it -- one more reason to give Tokdash an origin of
+    // its own rather than share one with other apps.
+    const SERVER_TOKENS_STORAGE_KEY = 'tokdash-server-access-tokens';
+    const ROUTE_AUTH_BACKOFF_MS = 10 * 60 * 1000;
+
+    function loadRouteAccessTokens(storage = localStorage) {
+      try {
+        const parsed = JSON.parse(storage.getItem(SERVER_TOKENS_STORAGE_KEY) || '{}');
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+        const tokens = {};
+        Object.entries(parsed).forEach(([url, token]) => {
+          const canonical = normalizeRouteUrl(url);
+          if (canonical && typeof token === 'string' && token.trim()) tokens[canonical] = token.trim();
+        });
+        return tokens;
+      } catch (_error) { return {}; }
+    }
+
+    let routeAccessTokens = loadRouteAccessTokens();
+
+    function setRouteAccessToken(routeUrl, token, storage = localStorage) {
+      const canonical = normalizeRouteUrl(routeUrl);
+      if (!canonical) return;
+      const value = String(token || '').trim();
+      if (value) routeAccessTokens[canonical] = value;
+      else delete routeAccessTokens[canonical];
+      try { storage.setItem(SERVER_TOKENS_STORAGE_KEY, JSON.stringify(routeAccessTokens)); } catch (_error) { /* storage off */ }
+    }
+
+    function routeHasAccessToken(routeUrl) { return !!routeAccessTokens[normalizeRouteUrl(routeUrl)]; }
+
+    // The token stored for the route `requestUrl` sits under, or ''. The longest matching
+    // route wins, so `https://box/tokdash` and `https://box` keep their own tokens.
+    function routeAccessTokenFor(requestUrl, tokens = routeAccessTokens, pageOrigin = location.origin) {
+      let target = null;
+      try { target = new URL(String(requestUrl || ''), pageOrigin); } catch (_error) { return ''; }
+      if (target.origin === pageOrigin) return '';
+      const href = `${target.origin}${target.pathname}`;
+      let best = '';
+      let bestLength = -1;
+      Object.entries(tokens || {}).forEach(([routeUrl, token]) => {
+        let route = null;
+        try { route = new URL(routeUrl); } catch (_error) { return; }
+        if (route.origin !== target.origin) return;
+        const prefix = `${route.origin}${route.pathname.replace(/\/+$/, '')}`;
+        if ((href === prefix || href.startsWith(`${prefix}/`)) && prefix.length > bestLength) {
+          best = token;
+          bestLength = prefix.length;
+        }
+      });
+      return best;
+    }
+
+    // Fetch options for `url`, carrying its route's token when it has one. `override` is a
+    // token typed into a form for exactly this address, before anything is stored. A request
+    // to this page's own origin never carries one, override or not.
+    function withRouteAccessToken(url, options = {}, override = '', pageOrigin = location.origin) {
+      let target = null;
+      try { target = new URL(String(url || ''), pageOrigin); } catch (_error) { return options; }
+      if (target.origin === pageOrigin) return options;
+      const token = String(override || '').trim() || routeAccessTokenFor(url, routeAccessTokens, pageOrigin);
+      if (!token) return options;
+      const headers = {};
+      const given = options.headers;
+      if (Array.isArray(given)) given.forEach(([key, value]) => { headers[key] = value; });
+      else if (given && typeof given.forEach === 'function') given.forEach((value, key) => { headers[key] = value; });
+      else Object.assign(headers, given || {});
+      headers.Authorization = `Bearer ${token}`;
+      // No cookies, and no redirects: a 30x would otherwise hand the header to wherever it
+      // points.
+      return { ...options, headers, credentials: 'omit', redirect: 'error' };
+    }
+
+    // `access_token_required` / `_invalid` / `_rate_limited` from a server's access gate:
+    // the address is right and the server is up, it wants a (different) token.
+    function accessTokenErrorCode(error) {
+      const status = Number(error?.status);
+      const code = error?.payload?.error;
+      return (status === 401 || status === 429) && typeof code === 'string' && code.startsWith('access_token_') ? code : '';
+    }
+
+    function isPageOriginUrl(url) {
+      try { return new URL(String(url || ''), location.href).origin === location.origin; }
+      catch (_error) { return false; }
+    }
+
+    // This page's own server stopped accepting its sign-in (the cookie expired, or the
+    // token was rotated). A reload is all it takes: the server answers it with its sign-in
+    // page, so this cannot loop.
+    let accessReloadPending = false;
+    function reloadForSignIn() {
+      if (accessReloadPending) return;
+      accessReloadPending = true;
+      setTimeout(() => window.location.reload(), 0);
+    }
 
     // Per-route probe state, keyed by route id, and the last route a host actually used,
     // which is what the anti-flap band compares against. Neither is persisted: a page load
@@ -7666,6 +7857,15 @@
         serverRouteBlockedOrigin: 'This page\u2019s address is not one Tokdash admits as a cross-origin reader, so the browser refuses it. Opening the dashboard at http://127.0.0.1:<port> can read everything.',
         serverRouteWrongDaemon: 'Not this Tokdash',
         serverRouteWrongDaemonTip: 'A different Tokdash answers here. Remove and re-add the host if its machine was re-imaged.',
+        serverAccessTokenOptional: 'Access token (optional)',
+        serverRouteNeedsToken: 'Needs access token',
+        serverRouteTokenRejected: 'Access token rejected',
+        serverRouteNeedsTokenTip: 'This server requires an access token. Set it with the key button on this row.',
+        serverRouteSetToken: 'Set access token',
+        serverRouteNeedsTokenAdd: 'This address needs an access token. Add it under “Add a server” with its token; it joins this row once it answers as the same machine.',
+        serverAddedNeedsToken: 'Saved {name}. It needs an access token: set it with the key button on its row.',
+        accessSignedIn: 'Signed in to this server with an access token',
+        accessSignOut: 'Sign out',
         serverHostAllRoutesWrongDaemon: 'Every address of this host answers as a different Tokdash. If that machine was rebuilt, remove it and add it again.',
         serverIdentityUnknownNote: 'This Tokdash does not identify itself, so it cannot be checked against the others. Updating it would let it be.',
         serverIdentityUnavailable: 'This host\u2019s identity is unavailable. Check its daemon log.',
@@ -8267,6 +8467,34 @@
         usageReportNightOwl: 'Night-owl index',
         usageReportNightNote: 'share of tokens, {window}',
         usageReportPeakDay: 'Peak day',
+        usageReportHabits: 'Session habits',
+        usageReportHabitsPerDay: 'Sessions per active day',
+        usageReportHabitsPerDaySub: '{n} sessions over {d} days',
+        usageReportHabitsPerDayCol: 'Per day',
+        usageReportHabitsEvents: 'Events per session',
+        usageReportHabitsEventsHint: 'Token events (model calls) recorded in one session',
+        usageReportHabitsActive: 'Active time per session',
+        usageReportHabitsP75: '75th percentile {value}',
+        usageReportHabitsMedianP75: 'Per session: median · 75th percentile',
+        usageReportHabitsCache: 'Cache reuse',
+        usageReportHabitsCacheHint: 'Cache reads as a share of prompt tokens, the ratio Hit % shows on the Overview',
+        usageReportHabitsCacheSub: 'of prompt tokens',
+        usageReportHabitsContext: 'Context window by model',
+        usageReportHabitsWindow: 'Window',
+        usageReportHabitsWindowHint: 'The context window the harness recorded beside its usage',
+        usageReportHabitsPeak: 'Peak prompt',
+        usageReportHabitsPeakHint: 'The largest prompt in each session as a share of the window: median · 75th percentile',
+        usageReportHabitsPeakMax: 'Largest: {pct}',
+        usageReportHabitsOver: 'Near limit',
+        usageReportHabitsOverHint: 'Sessions whose largest prompt reached {pct} of the window, of those measured',
+        usageReportHabitsMore: '{n} more models not shown.',
+        usageReportHabitsObservations: 'Observations',
+        usageReportHabitsObsContext: '{n} of {m} {tool} sessions on {model} peaked at {pct} or more of the context window.',
+        usageReportHabitsObsCache: 'Cache reads were {share} of prompt tokens on {tool}, below {pct}.',
+        usageReportHabitsObsNone: 'Nothing crossed these thresholds in this window.',
+        usageReportHabitsRules: 'Thresholds: a session peaking at {context} of its window; cache reuse under {cache} across at least {tokens} prompt tokens.',
+        usageReportHabitsUnavailable: 'Session habits did not answer: {error}.',
+        usageReportHabitsToolsMissing: 'Not read this time: {tools}.',
         usageReportByAgent: 'By agent',
         usageReportByProject: 'By project',
         usageReportByModel: 'By model',
@@ -8461,6 +8689,15 @@
         serverRouteBlockedOrigin: '当前页面的地址不被 Tokdash 接受为跨源读取方，浏览器会拒绝。改用 http://127.0.0.1:<端口> 打开即可读取所有服务。',
         serverRouteWrongDaemon: '不是这个 Tokdash',
         serverRouteWrongDaemonTip: '该地址响应的是另一个 Tokdash。如果这台机器重装过，请删除后重新添加。',
+        serverAccessTokenOptional: '访问令牌（可选）',
+        serverRouteNeedsToken: '需要访问令牌',
+        serverRouteTokenRejected: '访问令牌被拒绝',
+        serverRouteNeedsTokenTip: '此服务器需要访问令牌。用这一行的钥匙按钮设置。',
+        serverRouteSetToken: '设置访问令牌',
+        serverRouteNeedsTokenAdd: '此地址需要访问令牌。请在“添加服务器”中连同令牌一起添加；确认是同一台机器后会并入这一行。',
+        serverAddedNeedsToken: '已保存 {name}，它需要访问令牌：用这一行的钥匙按钮设置。',
+        accessSignedIn: '已用访问令牌登录此服务器',
+        accessSignOut: '退出登录',
         serverHostAllRoutesWrongDaemon: '该主机的所有地址都响应为另一个 Tokdash。如果这台机器已重建，请删除后重新添加。',
         serverIdentityUnknownNote: '这个 Tokdash 不提供标识，因此无法与其他服务核对。更新后即可。',
         serverIdentityUnavailable: '无法获取该主机的标识，请查看其守护进程日志。',
@@ -9062,6 +9299,34 @@
         usageReportNightOwl: '夜猫子指数',
         usageReportNightNote: '{window} 的 token 占比',
         usageReportPeakDay: '高峰日',
+        usageReportHabits: '会话习惯',
+        usageReportHabitsPerDay: '每个活跃日的会话数',
+        usageReportHabitsPerDaySub: '{d} 天内共 {n} 个会话',
+        usageReportHabitsPerDayCol: '每日',
+        usageReportHabitsEvents: '每个会话的事件数',
+        usageReportHabitsEventsHint: '一个会话中记录的 token 事件（模型调用）数',
+        usageReportHabitsActive: '每个会话的活跃时长',
+        usageReportHabitsP75: '第 75 百分位 {value}',
+        usageReportHabitsMedianP75: '每个会话：中位数 · 第 75 百分位',
+        usageReportHabitsCache: '缓存复用',
+        usageReportHabitsCacheHint: '缓存读取占提示词 token 的比例，即概览中命中率所示的比值',
+        usageReportHabitsCacheSub: '占提示词 token',
+        usageReportHabitsContext: '各模型的上下文窗口',
+        usageReportHabitsWindow: '窗口',
+        usageReportHabitsWindowHint: '工具在用量旁记录的上下文窗口',
+        usageReportHabitsPeak: '提示词峰值',
+        usageReportHabitsPeakHint: '每个会话最大一次提示词占窗口的比例：中位数 · 第 75 百分位',
+        usageReportHabitsPeakMax: '最大：{pct}',
+        usageReportHabitsOver: '接近上限',
+        usageReportHabitsOverHint: '在已测量的会话中，最大提示词达到窗口 {pct} 的会话数',
+        usageReportHabitsMore: '另有 {n} 个模型未显示。',
+        usageReportHabitsObservations: '观察',
+        usageReportHabitsObsContext: '{tool} 在 {model} 上的 {m} 个会话中，有 {n} 个的峰值达到上下文窗口的 {pct} 或以上。',
+        usageReportHabitsObsCache: '{tool} 的缓存读取占提示词 token 的 {share}，低于 {pct}。',
+        usageReportHabitsObsNone: '本时段没有指标越过这些阈值。',
+        usageReportHabitsRules: '阈值：会话峰值达到窗口的 {context}；在至少 {tokens} 个提示词 token 上缓存复用低于 {cache}。',
+        usageReportHabitsUnavailable: '会话习惯未响应：{error}。',
+        usageReportHabitsToolsMissing: '本次未读取：{tools}。',
         usageReportByAgent: '按 agent',
         usageReportByProject: '按项目',
         usageReportByModel: '按模型',
@@ -9257,6 +9522,15 @@
         serverRouteBlockedOrigin: 'このページのアドレスは Tokdash が認める読み取り元ではないため、ブラウザが拒否します。http://127.0.0.1:<port> で開くと全て読み取れます。',
         serverRouteWrongDaemon: 'この Tokdash ではありません',
         serverRouteWrongDaemonTip: '別の Tokdash が応答しています。マシンを作り直した場合は削除して再登録してください。',
+        serverAccessTokenOptional: 'アクセストークン（省略可）',
+        serverRouteNeedsToken: 'アクセストークンが必要',
+        serverRouteTokenRejected: 'アクセストークンが拒否されました',
+        serverRouteNeedsTokenTip: 'このサーバーにはアクセストークンが必要です。この行の鍵ボタンで設定してください。',
+        serverRouteSetToken: 'アクセストークンを設定',
+        serverRouteNeedsTokenAdd: 'このアドレスにはアクセストークンが必要です。「サーバーを追加」からトークンと一緒に追加すると、同じマシンと確認できた時点でこの行にまとまります。',
+        serverAddedNeedsToken: '{name} を保存しました。アクセストークンが必要です。行の鍵ボタンで設定してください。',
+        accessSignedIn: 'アクセストークンでこのサーバーにサインイン中',
+        accessSignOut: 'サインアウト',
         serverHostAllRoutesWrongDaemon: 'このホストのすべてのアドレスが別の Tokdash として応答します。作り直した場合は削除して再登録してください。',
         serverIdentityUnknownNote: 'この Tokdash は身元を返さないため、他と照合できません。更新すると可能になります。',
         serverIdentityUnavailable: 'このホストの身元を取得できません。デーモンのログを確認してください。',
@@ -9858,6 +10132,34 @@
         usageReportNightOwl: '夜型指数',
         usageReportNightNote: 'トークンシェア、{window}',
         usageReportPeakDay: 'ピーク曜日',
+        usageReportHabits: 'セッションの習慣',
+        usageReportHabitsPerDay: '稼働日あたりのセッション数',
+        usageReportHabitsPerDaySub: '{d} 日間で {n} セッション',
+        usageReportHabitsPerDayCol: '1日あたり',
+        usageReportHabitsEvents: 'セッションあたりのイベント',
+        usageReportHabitsEventsHint: '1 セッションに記録されたトークンイベント（モデル呼び出し）の数',
+        usageReportHabitsActive: 'セッションあたりの稼働時間',
+        usageReportHabitsP75: '75 パーセンタイル {value}',
+        usageReportHabitsMedianP75: 'セッションあたり：中央値 · 75 パーセンタイル',
+        usageReportHabitsCache: 'キャッシュ再利用',
+        usageReportHabitsCacheHint: 'プロンプトトークンに占めるキャッシュ読み取りの割合。概要のヒット率と同じ比率です',
+        usageReportHabitsCacheSub: 'プロンプトトークン中',
+        usageReportHabitsContext: 'モデル別のコンテキストウィンドウ',
+        usageReportHabitsWindow: 'ウィンドウ',
+        usageReportHabitsWindowHint: 'ハーネスが使用量と一緒に記録したコンテキストウィンドウ',
+        usageReportHabitsPeak: '最大プロンプト',
+        usageReportHabitsPeakHint: '各セッションで最大のプロンプトがウィンドウに占める割合：中央値 · 75 パーセンタイル',
+        usageReportHabitsPeakMax: '最大：{pct}',
+        usageReportHabitsOver: '上限付近',
+        usageReportHabitsOverHint: '計測できたセッションのうち、最大のプロンプトがウィンドウの {pct} に達したもの',
+        usageReportHabitsMore: 'ほかに {n} モデルあります（非表示）。',
+        usageReportHabitsObservations: '気づき',
+        usageReportHabitsObsContext: '{model} を使った {tool} のセッション {m} 件のうち {n} 件が、コンテキストウィンドウの {pct} 以上に達しました。',
+        usageReportHabitsObsCache: '{tool} ではキャッシュ読み取りがプロンプトトークンの {share} で、{pct} を下回りました。',
+        usageReportHabitsObsNone: 'この期間にしきい値を超えたものはありません。',
+        usageReportHabitsRules: 'しきい値：ウィンドウの {context} に達したセッション、プロンプトトークン {tokens} 以上でキャッシュ再利用が {cache} 未満。',
+        usageReportHabitsUnavailable: 'セッションの習慣が応答しませんでした：{error}。',
+        usageReportHabitsToolsMissing: '今回は読み取れませんでした：{tools}。',
         usageReportByAgent: 'エージェント別',
         usageReportByProject: 'プロジェクト別',
         usageReportByModel: 'モデル別',
@@ -10053,6 +10355,15 @@
         serverRouteBlockedOrigin: '이 페이지의 주소는 Tokdash이 허용하는 교차 출처 읽기 측이 아니라 브라우저가 거부합니다. http://127.0.0.1:<port>에서 열면 모두 읽을 수 있습니다.',
         serverRouteWrongDaemon: '이 Tokdash이 아님',
         serverRouteWrongDaemonTip: '다른 Tokdash이 응답합니다. 해당 기기를 다시 설치했다면 삭제 후 다시 추가하세요.',
+        serverAccessTokenOptional: '액세스 토큰 (선택)',
+        serverRouteNeedsToken: '액세스 토큰 필요',
+        serverRouteTokenRejected: '액세스 토큰 거부됨',
+        serverRouteNeedsTokenTip: '이 서버는 액세스 토큰이 필요합니다. 이 행의 열쇠 버튼으로 설정하세요.',
+        serverRouteSetToken: '액세스 토큰 설정',
+        serverRouteNeedsTokenAdd: '이 주소는 액세스 토큰이 필요합니다. “서버 추가”에서 토큰과 함께 추가하면 같은 기기로 확인되는 즉시 이 행에 합쳐집니다.',
+        serverAddedNeedsToken: '{name}을(를) 저장했습니다. 액세스 토큰이 필요합니다. 행의 열쇠 버튼으로 설정하세요.',
+        accessSignedIn: '액세스 토큰으로 이 서버에 로그인됨',
+        accessSignOut: '로그아웃',
         serverHostAllRoutesWrongDaemon: '이 호스트의 모든 주소가 다른 Tokdash으로 응답합니다. 기기를 다시 만들었다면 삭제 후 다시 추가하세요.',
         serverIdentityUnknownNote: '이 Tokdash은 식별자를 반환하지 않아 다른 서비스와 대조할 수 없습니다. 업데이트하면 사용할 수 있습니다.',
         serverIdentityUnavailable: '이 호스트의 식별자를 확인할 수 없습니다. 데몬 로그를 확인하세요.',
@@ -10654,6 +10965,34 @@
         usageReportNightOwl: '야간 활동 지수',
         usageReportNightNote: '토큰 비중, {window}',
         usageReportPeakDay: '최고 요일',
+        usageReportHabits: '세션 습관',
+        usageReportHabitsPerDay: '활동일당 세션',
+        usageReportHabitsPerDaySub: '{d}일 동안 세션 {n}개',
+        usageReportHabitsPerDayCol: '일평균',
+        usageReportHabitsEvents: '세션당 이벤트',
+        usageReportHabitsEventsHint: '한 세션에 기록된 토큰 이벤트(모델 호출) 수',
+        usageReportHabitsActive: '세션당 활동 시간',
+        usageReportHabitsP75: '75백분위 {value}',
+        usageReportHabitsMedianP75: '세션당: 중앙값 · 75백분위',
+        usageReportHabitsCache: '캐시 재사용',
+        usageReportHabitsCacheHint: '프롬프트 토큰 중 캐시 읽기의 비율. 개요의 적중률과 같은 비율입니다',
+        usageReportHabitsCacheSub: '프롬프트 토큰 중',
+        usageReportHabitsContext: '모델별 컨텍스트 윈도우',
+        usageReportHabitsWindow: '윈도우',
+        usageReportHabitsWindowHint: '하네스가 사용량과 함께 기록한 컨텍스트 윈도우',
+        usageReportHabitsPeak: '최대 프롬프트',
+        usageReportHabitsPeakHint: '각 세션의 가장 큰 프롬프트가 윈도우에서 차지한 비율: 중앙값 · 75백분위',
+        usageReportHabitsPeakMax: '최대: {pct}',
+        usageReportHabitsOver: '한도 근접',
+        usageReportHabitsOverHint: '측정된 세션 중 가장 큰 프롬프트가 윈도우의 {pct}에 도달한 세션 수',
+        usageReportHabitsMore: '표시하지 않은 모델 {n}개가 더 있습니다.',
+        usageReportHabitsObservations: '관찰',
+        usageReportHabitsObsContext: '{model}을(를) 쓴 {tool} 세션 {m}개 중 {n}개가 컨텍스트 윈도우의 {pct} 이상에 도달했습니다.',
+        usageReportHabitsObsCache: '{tool}의 캐시 읽기는 프롬프트 토큰의 {share}로 {pct}보다 낮았습니다.',
+        usageReportHabitsObsNone: '이 기간에는 기준을 넘은 항목이 없습니다.',
+        usageReportHabitsRules: '기준: 윈도우의 {context}에 도달한 세션, 프롬프트 토큰 {tokens} 이상에서 캐시 재사용 {cache} 미만.',
+        usageReportHabitsUnavailable: '세션 습관이 응답하지 않았습니다: {error}.',
+        usageReportHabitsToolsMissing: '이번에 읽지 못함: {tools}.',
         usageReportByAgent: '에이전트별',
         usageReportByProject: '프로젝트별',
         usageReportByModel: '모델별',
@@ -10849,6 +11188,15 @@
         serverRouteBlockedOrigin: 'La dirección de esta página no es una de las que Tokdash admite como lector entre orígenes, así que el navegador la rechaza. Abre el panel en http://127.0.0.1:<puerto> y podrá leer todo.',
         serverRouteWrongDaemon: 'No es este Tokdash',
         serverRouteWrongDaemonTip: 'Responde otro Tokdash. Si reinstalaste esa máquina, quítala y vuelve a añadirla.',
+        serverAccessTokenOptional: 'Token de acceso (opcional)',
+        serverRouteNeedsToken: 'Requiere token de acceso',
+        serverRouteTokenRejected: 'Token de acceso rechazado',
+        serverRouteNeedsTokenTip: 'Este servidor requiere un token de acceso. Configúralo con el botón de llave de esta fila.',
+        serverRouteSetToken: 'Configurar token de acceso',
+        serverRouteNeedsTokenAdd: 'Esta dirección requiere un token de acceso. Añádela en “Añadir un servidor” junto con su token; se unirá a esta fila cuando responda como la misma máquina.',
+        serverAddedNeedsToken: 'Guardado {name}. Requiere un token de acceso: configúralo con el botón de llave de su fila.',
+        accessSignedIn: 'Sesión iniciada en este servidor con un token de acceso',
+        accessSignOut: 'Cerrar sesión',
         serverHostAllRoutesWrongDaemon: 'Todas las direcciones de este host responden como otro Tokdash. Si reconstruiste la máquina, quítalo y vuelve a añadirlo.',
         serverIdentityUnknownNote: 'Este Tokdash no se identifica, así que no se puede contrastar con los demás. Actualizarlo lo permitiría.',
         serverIdentityUnavailable: 'No se dispone de la identidad de este host. Revisa el registro del daemon.',
@@ -11450,6 +11798,34 @@
         usageReportNightOwl: 'Índice nocturno',
         usageReportNightNote: 'proporción de tokens, {window}',
         usageReportPeakDay: 'Día punta',
+        usageReportHabits: 'Hábitos de sesión',
+        usageReportHabitsPerDay: 'Sesiones por día activo',
+        usageReportHabitsPerDaySub: '{n} sesiones en {d} días',
+        usageReportHabitsPerDayCol: 'Por día',
+        usageReportHabitsEvents: 'Eventos por sesión',
+        usageReportHabitsEventsHint: 'Eventos de tokens (llamadas al modelo) registrados en una sesión',
+        usageReportHabitsActive: 'Tiempo activo por sesión',
+        usageReportHabitsP75: 'percentil 75: {value}',
+        usageReportHabitsMedianP75: 'Por sesión: mediana · percentil 75',
+        usageReportHabitsCache: 'Reutilización de caché',
+        usageReportHabitsCacheHint: 'Lecturas de caché como proporción de los tokens del prompt, la misma razón que Acierto % en el Resumen',
+        usageReportHabitsCacheSub: 'de los tokens del prompt',
+        usageReportHabitsContext: 'Ventana de contexto por modelo',
+        usageReportHabitsWindow: 'Ventana',
+        usageReportHabitsWindowHint: 'La ventana de contexto que la herramienta registró junto a su uso',
+        usageReportHabitsPeak: 'Prompt máximo',
+        usageReportHabitsPeakHint: 'El prompt más grande de cada sesión como proporción de la ventana: mediana · percentil 75',
+        usageReportHabitsPeakMax: 'Máximo: {pct}',
+        usageReportHabitsOver: 'Cerca del límite',
+        usageReportHabitsOverHint: 'Sesiones medidas cuyo prompt más grande alcanzó el {pct} de la ventana',
+        usageReportHabitsMore: '{n} modelos más sin mostrar.',
+        usageReportHabitsObservations: 'Observaciones',
+        usageReportHabitsObsContext: '{n} de {m} sesiones de {tool} con {model} llegaron al {pct} o más de la ventana de contexto.',
+        usageReportHabitsObsCache: 'Las lecturas de caché fueron el {share} de los tokens del prompt en {tool}, por debajo del {pct}.',
+        usageReportHabitsObsNone: 'Nada superó estos umbrales en este periodo.',
+        usageReportHabitsRules: 'Umbrales: una sesión que llega al {context} de su ventana; reutilización de caché por debajo del {cache} en al menos {tokens} tokens del prompt.',
+        usageReportHabitsUnavailable: 'Los hábitos de sesión no respondieron: {error}.',
+        usageReportHabitsToolsMissing: 'Sin leer esta vez: {tools}.',
         usageReportByAgent: 'Por agente',
         usageReportByProject: 'Por proyecto',
         usageReportByModel: 'Por modelo',
@@ -11645,6 +12021,15 @@
         serverRouteBlockedOrigin: 'O endereço desta página não é um dos que o Tokdash admite como leitor entre origens, então o navegador recusa. Abra o painel em http://127.0.0.1:<porta> para ler tudo.',
         serverRouteWrongDaemon: 'Não é este Tokdash',
         serverRouteWrongDaemonTip: 'Outro Tokdash responde aqui. Se a máquina foi reinstalada, remova e adicione de novo.',
+        serverAccessTokenOptional: 'Token de acesso (opcional)',
+        serverRouteNeedsToken: 'Requer token de acesso',
+        serverRouteTokenRejected: 'Token de acesso recusado',
+        serverRouteNeedsTokenTip: 'Este servidor requer um token de acesso. Defina-o com o botão de chave desta linha.',
+        serverRouteSetToken: 'Definir token de acesso',
+        serverRouteNeedsTokenAdd: 'Este endereço requer um token de acesso. Adicione-o em “Adicionar um servidor” com o token; ele se junta a esta linha quando responder como a mesma máquina.',
+        serverAddedNeedsToken: '{name} salvo. Requer um token de acesso: defina-o com o botão de chave da linha.',
+        accessSignedIn: 'Conectado a este servidor com um token de acesso',
+        accessSignOut: 'Sair',
         serverHostAllRoutesWrongDaemon: 'Todos os endereços deste host respondem como outro Tokdash. Se a máquina foi reconstruída, remova e adicione de novo.',
         serverIdentityUnknownNote: 'Este Tokdash não se identifica, então não dá para compará-lo com os outros. Atualizá-lo resolveria.',
         serverIdentityUnavailable: 'A identidade deste host não está disponível. Veja o log do daemon.',
@@ -12246,6 +12631,34 @@
         usageReportNightOwl: 'Índice noturno',
         usageReportNightNote: 'parcela dos tokens, {window}',
         usageReportPeakDay: 'Dia de pico',
+        usageReportHabits: 'Hábitos de sessão',
+        usageReportHabitsPerDay: 'Sessões por dia ativo',
+        usageReportHabitsPerDaySub: '{n} sessões em {d} dias',
+        usageReportHabitsPerDayCol: 'Por dia',
+        usageReportHabitsEvents: 'Eventos por sessão',
+        usageReportHabitsEventsHint: 'Eventos de tokens (chamadas ao modelo) registrados em uma sessão',
+        usageReportHabitsActive: 'Tempo ativo por sessão',
+        usageReportHabitsP75: 'percentil 75: {value}',
+        usageReportHabitsMedianP75: 'Por sessão: mediana · percentil 75',
+        usageReportHabitsCache: 'Reuso de cache',
+        usageReportHabitsCacheHint: 'Leituras de cache como proporção dos tokens do prompt, a mesma razão de Acerto % na Visão geral',
+        usageReportHabitsCacheSub: 'dos tokens do prompt',
+        usageReportHabitsContext: 'Janela de contexto por modelo',
+        usageReportHabitsWindow: 'Janela',
+        usageReportHabitsWindowHint: 'A janela de contexto que a ferramenta registrou junto ao uso',
+        usageReportHabitsPeak: 'Prompt máximo',
+        usageReportHabitsPeakHint: 'O maior prompt de cada sessão como proporção da janela: mediana · percentil 75',
+        usageReportHabitsPeakMax: 'Máximo: {pct}',
+        usageReportHabitsOver: 'Perto do limite',
+        usageReportHabitsOverHint: 'Sessões medidas cujo maior prompt chegou a {pct} da janela',
+        usageReportHabitsMore: 'Mais {n} modelos não exibidos.',
+        usageReportHabitsObservations: 'Observações',
+        usageReportHabitsObsContext: '{n} de {m} sessões do {tool} com {model} chegaram a {pct} ou mais da janela de contexto.',
+        usageReportHabitsObsCache: 'As leituras de cache foram {share} dos tokens do prompt no {tool}, abaixo de {pct}.',
+        usageReportHabitsObsNone: 'Nada ultrapassou estes limites neste período.',
+        usageReportHabitsRules: 'Limites: uma sessão que chega a {context} da janela; reuso de cache abaixo de {cache} em pelo menos {tokens} tokens do prompt.',
+        usageReportHabitsUnavailable: 'Os hábitos de sessão não responderam: {error}.',
+        usageReportHabitsToolsMissing: 'Não lido desta vez: {tools}.',
         usageReportByAgent: 'Por agente',
         usageReportByProject: 'Por projeto',
         usageReportByModel: 'Por modelo',
@@ -12322,15 +12735,24 @@
       return 'en';
     }
 
+    // A browser that has not picked a language starts in the one `tokdash setup` ran in,
+    // ahead of its own. Picking any entry, System included, stores it and takes over.
+    function setupLang() {
+      const configured = window.TOKDASH_SETUP_LANG;
+      return typeof configured === 'string' && Object.prototype.hasOwnProperty.call(I18N, configured)
+        ? configured
+        : null;
+    }
     let currentLang = (function() {
       const stored = localStorage.getItem('tokdash-lang');
       if (stored === 'system') return detectBrowserLang();
       if (stored && I18N[stored]) return stored;
-      return detectBrowserLang();
+      return setupLang() || detectBrowserLang();
     })();
     let selectedLang = (function() {
       const stored = localStorage.getItem('tokdash-lang');
-      return stored === 'system' || (stored && I18N[stored]) ? stored : 'system';
+      if (stored === 'system' || (stored && I18N[stored])) return stored;
+      return setupLang() || 'system';
     })();
 
     function isOverviewActive() {
@@ -13159,7 +13581,7 @@
       const server = typeof serverOrUrl === 'object' && serverOrUrl?.id ? serverOrUrl : null;
       const url = server ? serverPath(server, urlOrOptions) : serverOrUrl;
       const options = server ? maybeOptions : urlOrOptions;
-      const response = await fetch(url, options);
+      const response = await fetch(url, withRouteAccessToken(url, options));
       let payload = null;
       try {
         payload = await response.json();
@@ -13171,6 +13593,7 @@
         const error = new Error(payload?.detail || `HTTP ${response.status}`);
         error.status = response.status;
         error.payload = payload;
+        if (response.status === 401 && accessTokenErrorCode(error) && isPageOriginUrl(url)) reloadForSignIn();
         throw error;
       }
       return payload;
@@ -13330,6 +13753,17 @@
         nextTryAt: Date.now() + backoffMs });
     }
 
+    // A wrong or missing token is not an outage, and retrying it only spends the server's
+    // failed-attempt budget for this address, so the route waits a long while unless a
+    // token is set or Test is pressed.
+    function markRouteNeedsToken(routeId, error) {
+      const prev = routeRuntime[routeId] || newRouteRuntime();
+      setRouteState(routeId, { ...prev, state: 'auth', samples: [], failures: (prev.failures || 0) + 1,
+        attempted: (prev.attempted || 0) + 1, error: error?.message || '', authCode: accessTokenErrorCode(error),
+        blockedRule: '', checkedAt: Date.now(), backoffMs: ROUTE_AUTH_BACKOFF_MS,
+        nextTryAt: Date.now() + ROUTE_AUTH_BACKOFF_MS });
+    }
+
     function markRouteFailure(routeId, url, error) {
       const prev = routeRuntime[routeId] || newRouteRuntime();
       const backoffMs = Math.min((prev.backoffMs || 0) * 2 || 1000, ROUTE_PROBE_BACKOFF_CAP_MS);
@@ -13344,12 +13778,13 @@
 
     // Second and third samples of a round. A null return ends the round, which is what keeps
     // a dead route off the three-samples-at-3.5-seconds floor.
-    async function probeOnce(route) {
+    async function probeOnce(route, accessToken = '') {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), ROUTE_PROBE_TIMEOUT_MS);
       const startedAt = performance.now();
       try {
-        const response = await fetch(routePath(route, '/health'), { cache: 'no-store', signal: controller.signal });
+        const url = routePath(route, '/health');
+        const response = await fetch(url, withRouteAccessToken(url, { cache: 'no-store', signal: controller.signal }, accessToken));
         try { await response.json(); } catch (_error) { /* only reachability matters here */ }
         if (!response.ok) return null;
         return Math.max(1, Math.round(performance.now() - startedAt));
@@ -13361,7 +13796,7 @@
     }
 
     // One route, one verdict. Samples only accumulate on success.
-    async function probeRoute(route, { bypassBackoff = false, samples = ROUTE_PROBE_SAMPLES } = {}) {
+    async function probeRoute(route, { bypassBackoff = false, samples = ROUTE_PROBE_SAMPLES, accessToken = '' } = {}) {
       if (!route?.url) return { ok: false, kind: 'invalid' };
       if (!bypassBackoff && !routeBackoffReady(route.id)) {
         return { ok: false, kind: 'backoff', state: routeRuntime[route.id] || null };
@@ -13372,7 +13807,8 @@
       const prior = routeRuntime[route.id] || newRouteRuntime();
       let first = null;
       try {
-        const response = await fetch(routePath(route, '/health'), { cache: 'no-store', signal: controller.signal });
+        const healthUrl = routePath(route, '/health');
+        const response = await fetch(healthUrl, withRouteAccessToken(healthUrl, { cache: 'no-store', signal: controller.signal }, accessToken));
         const elapsed = Math.max(1, Math.round(performance.now() - startedAt));
         let payload = null;
         try { payload = await response.json(); } catch (_error) { payload = null; }
@@ -13390,7 +13826,7 @@
         first = { ms: elapsed, instanceId: String(payload?.instance_id || ''), version: String(payload?.version || '') };
         const timings = [elapsed];
         for (let attempt = 1; attempt < samples; attempt += 1) {
-          const extra = await probeOnce(route);
+          const extra = await probeOnce(route, accessToken);
           if (extra !== null) { timings.push(extra); continue; }
           // Stopping the round is half the rule; the other half is that stopping means
           // failure. A route that answered once and then went quiet is down, and keeping it
@@ -13403,6 +13839,11 @@
           error: null, blockedRule: '', checkedAt: Date.now(), backoffMs: 0, nextTryAt: 0 });
         return { ok: true, ms: routeMedianMs({ samples: timings }), instanceId: first.instanceId, version: first.version };
       } catch (error) {
+        const authCode = accessTokenErrorCode(error);
+        if (authCode) {
+          markRouteNeedsToken(route.id, error);
+          return { ok: false, kind: 'auth', code: authCode };
+        }
         if (routeLevelError(error) && predictBlocked(PAGE_ROUTE_URL, route.url)) {
           markRouteBlocked(route.id, route.url, error);
           return { ok: false, kind: 'blocked', blockedRule: predictBlocked(PAGE_ROUTE_URL, route.url) };
@@ -13549,8 +13990,13 @@
       } catch (error) {
         // A panel canceling its own read says nothing about server reachability.
         if (options.signal?.aborted) throw error;
-        if (!routeLevelError(error)) throw error;
-        markRouteFailure(route.id, route.url, error);
+        // An address that wants a (different) access token is benched like a dead one, so
+        // another address of the same host can carry the read, and so the wrong token is
+        // not sent again on every refresh.
+        const authFailed = !!accessTokenErrorCode(error);
+        if (!authFailed && !routeLevelError(error)) throw error;
+        if (authFailed) markRouteNeedsToken(route.id, error);
+        else markRouteFailure(route.id, route.url, error);
         const next = pickRoute(host, [route.id]);
         if (!next) throw error;
         try {
@@ -13560,18 +14006,23 @@
           // Both addresses are down. Leaving the second one `ok` would have every later read
           // pick it again, with no backoff and no clue for the user, because nothing ever
           // recorded that it failed too.
-          if (routeLevelError(nextError)) markRouteFailure(next.id, next.url, nextError);
+          if (accessTokenErrorCode(nextError)) markRouteNeedsToken(next.id, nextError);
+          else if (routeLevelError(nextError)) markRouteFailure(next.id, next.url, nextError);
           throw nextError;
         }
       }
     }
 
-    async function probeServer(baseUrl) {
+    async function probeServer(baseUrl, accessToken = '') {
       const url = normalizeRouteUrl(baseUrl);
       if (!url) throw Object.assign(new Error(t('serverTestNetworkError')), { kind: 'network' });
       const candidate = { id: `probe-${url}`, url, kind: 'probe' };
-      const probe = await probeRoute(candidate, { bypassBackoff: true, samples: 1 });
+      const probe = await probeRoute(candidate, { bypassBackoff: true, samples: 1, accessToken });
       delete routeRuntime[candidate.id];   // a Test click is not a stored route
+      if (probe.kind === 'auth') {
+        const key = probe.code === 'access_token_required' ? 'serverRouteNeedsToken' : 'serverRouteTokenRejected';
+        throw Object.assign(new Error(t(key)), { kind: 'auth', code: probe.code });
+      }
       if (probe.kind === 'blocked') throw Object.assign(new Error(t('serverRouteBlocked')), { kind: 'blocked', blockedRule: probe.blockedRule });
       if (probe.kind === 'fingerprint') throw Object.assign(new Error(t('serverTestFingerprintError')), { kind: 'fingerprint' });
       if (!probe.ok) throw Object.assign(new Error(t('serverTestNetworkError')), { kind: 'network' });
@@ -13653,6 +14104,9 @@
           return;
         }
         routeList.appendChild(renderRouteRow(host, route));
+        if (inlineEditor && inlineEditor.key === 'serverRouteSetToken' && editingRouteId === route.id) {
+          routeList.appendChild(buildInlineEditor());
+        }
       });
       if (showRoutes) block.appendChild(routeList);
       const note = hostIdentityNote(host);
@@ -13699,6 +14153,7 @@
         pin: '<path d="M12 4v10m0 0-3-3m3 3 3-3M6 20h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
         test: '<path d="M20 12a8 8 0 1 1-3.1-6.3M20 4v5h-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
         cross: '<path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+        key: '<circle cx="8" cy="15" r="4" stroke="currentColor" stroke-width="1.8"/><path d="m11 12 8-8m-3 3 2.5 2.5M14 9l2 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
       };
       button.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">${glyphs[icon] || glyphs.cross}</svg>`;
       button.addEventListener('click', onClick);
@@ -13714,7 +14169,7 @@
       return {
         idle: 'serverStatusIdle', ok: 'serverStatusOk', fail: 'serverRouteUnreachable',
         blocked: 'serverRouteBlocked', 'not-this-daemon': 'serverRouteWrongDaemon',
-        fingerprint: 'serverTestFingerprintError',
+        fingerprint: 'serverTestFingerprintError', auth: 'serverRouteNeedsToken',
       }[state] || 'serverStatusIdle';
     }
 
@@ -13762,6 +14217,9 @@
         }));
       }
       if (route.kind !== 'origin') {
+        const keyButton = iconButton('serverRouteSetToken', 'key', () => setRouteToken(host, route));
+        keyButton.dataset.hasToken = routeHasAccessToken(route.url) ? 'true' : 'false';
+        actions.appendChild(keyButton);
         actions.appendChild(iconButton(host.choice === route.id ? 'serverRouteUnpin' : 'serverRoutePin', 'pin', () => {
           host.choice = host.choice === route.id ? 'auto' : route.id;
           hostActiveRouteId.set(host.id, route.id);
@@ -13785,6 +14243,10 @@
       if (state.state === 'not-this-daemon') return { tone: 'error', label: t('serverRouteWrongDaemon'), tip: t('serverRouteWrongDaemonTip') };
       if (state.state === 'fingerprint') return { tone: 'error', label: t('serverTestFingerprintError'), tip: '' };
       if (state.state === 'fail') return { tone: 'error', label: t('serverRouteUnreachable'), tip: state.error || '' };
+      if (state.state === 'auth') {
+        const rejected = state.authCode && state.authCode !== 'access_token_required';
+        return { tone: 'error', label: t(rejected ? 'serverRouteTokenRejected' : 'serverRouteNeedsToken'), tip: t('serverRouteNeedsTokenTip') };
+      }
       // The route in use always says so; everything else about it, including being the page's
       // own address, rides in the tooltip.
       if (isActive) {
@@ -13865,7 +14327,7 @@
     function openInlineEditor(key, initialText, onSubmit, scope = {}) {
       editingHostId = scope.hostId || '';
       editingRouteId = scope.routeId || '';
-      inlineEditor = { key, onSubmit };
+      inlineEditor = { key, onSubmit, secret: !!scope.secret };
       inlineEditorDraft = String(initialText || '');
       inlineEditorError = '';
       renderServerSettings();
@@ -13921,7 +14383,8 @@
       const wrap = document.createElement('div');
       wrap.className = 'server-inline-editor';
       const field = document.createElement('input');
-      field.type = 'text'; field.className = 'ui-input'; field.id = 'serverInlineEditor';
+      field.type = inlineEditor.secret ? 'password' : 'text'; field.className = 'ui-input'; field.id = 'serverInlineEditor';
+      if (inlineEditor.secret) { field.autocomplete = 'off'; field.spellcheck = false; }
       field.value = inlineEditorDraft;
       field.setAttribute('aria-label', t(inlineEditor.key));
       field.addEventListener('input', () => { inlineEditorDraft = field.value; });
@@ -13955,7 +14418,10 @@
 
     function removeHost(host) {
       if (host.id !== LOCAL_HOST_ID && !window.confirm(`${t('serverRemove')} ${host.label}?`)) return;
-      hostRoutes(host).forEach((route) => { delete routeRuntime[route.id]; });
+      hostRoutes(host).forEach((route) => {
+        delete routeRuntime[route.id];
+        if (route.kind !== 'origin') setRouteAccessToken(route.url, '');
+      });
       hosts = hosts.filter((item) => item.id !== host.id);
       if (host.id === LOCAL_HOST_ID) hosts.unshift(localHostFrom(null));
       serverRuntimeStatus.delete(host.id);
@@ -13976,6 +14442,7 @@
       host.routes = hostRoutes(host).filter((item) => item.id !== route.id);
       if (host.choice === route.id) host.choice = 'auto';
       delete routeRuntime[route.id];
+      setRouteAccessToken(route.url, '');
       hostActiveRouteId.delete(host.id);
       saveServerRegistry(); renderServerSettings(); refreshCurrentView();
     }
@@ -14005,6 +14472,7 @@
       const fail = (error) => ({ error, probe: null, state: null });
       if (probe.kind === 'blocked') return fail(`${t('serverRouteBlocked')}: ${blockedRuleText(probe.blockedRule)}`);
       if (probe.kind === 'fingerprint') return fail(t('serverTestFingerprintError'));
+      if (probe.kind === 'auth') return fail(t('serverRouteNeedsTokenAdd'));
       if (!probe.ok && probe.kind !== 'backoff') return fail(t('serverTestNetworkError'));
       const reported = String(probe.instanceId || '');
       if (host.instanceId) {
@@ -14036,6 +14504,8 @@
         if (error) return error;   // the route keeps the probe state its own address earned
         return {
           apply: () => {
+            // A token belongs to the address it was entered for and never follows an edit.
+            if (route.url !== canonical) setRouteAccessToken(route.url, '');
             route.url = canonical;
             if (state) setRouteState(route.id, state); else delete routeRuntime[route.id];
             hostActiveRouteId.delete(host.id);
@@ -14066,6 +14536,36 @@
           },
         };
       }, { hostId: host.id });
+    }
+
+    // Set, replace or clear (Save with the field empty) the token one address is read with.
+    // A new token is tried against that address first and stored only if it is accepted,
+    // and it is sent nowhere else, not even to another address of the same host.
+    function setRouteToken(host, route) {
+      openInlineEditor('serverRouteSetToken', '', async (value) => {
+        const token = String(value || '').trim();
+        if (!token) {
+          return { apply: () => { setRouteAccessToken(route.url, ''); delete routeRuntime[route.id]; } };
+        }
+        const candidate = { id: newId('probe'), url: route.url, kind: 'probe' };
+        const probe = await probeRoute(candidate, { bypassBackoff: true, samples: 1, accessToken: token });
+        const state = routeRuntime[candidate.id] || null;
+        delete routeRuntime[candidate.id];
+        if (probe.kind === 'auth') {
+          return t(probe.code === 'access_token_required' ? 'serverRouteNeedsToken' : 'serverRouteTokenRejected');
+        }
+        return {
+          apply: () => {
+            setRouteAccessToken(route.url, token);
+            if (probe.ok && state) {
+              setRouteState(route.id, state);
+              applyProbeIdentity(host, route, probe);
+            } else {
+              delete routeRuntime[route.id];
+            }
+          },
+        };
+      }, { hostId: host.id, routeId: route.id, secret: true });
     }
 
     function refreshCurrentView() {
@@ -14123,6 +14623,7 @@
     async function testServerFormInput() {
       const input = document.getElementById('serverUrlInput');
       const entered = input?.value;
+      const accessToken = String(document.getElementById('serverTokenInput')?.value || '').trim();
       setServerFormStatus('serverTestTesting', 'testing');
       const { url: baseUrl, error: inputError } = await resolveRouteInput(entered);
       if (input?.value !== entered) return false;
@@ -14134,7 +14635,7 @@
       if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); button.removeAttribute('data-i18n'); button.textContent = t('testingServer'); }
       setServerFormStatus('serverTestTesting', 'testing');
       try {
-        await probeServer(baseUrl);
+        await probeServer(baseUrl, accessToken);
         if (normalizeServerBaseUrl(input?.value) !== baseUrl) return false;
         setServerFormStatus('serverTestOk', 'success', { ms: Math.max(1, Math.round(performance.now() - startedAt)) });
         return true;
@@ -14143,7 +14644,9 @@
         // Blocked and unreachable are different answers, and only one of them means the
         // address is wrong; naming the rule is the difference between a fix and a guess.
         const key = error.kind === 'fingerprint' ? 'serverTestFingerprintError'
-          : error.kind === 'blocked' ? 'serverRouteBlocked' : 'serverTestNetworkError';
+          : error.kind === 'blocked' ? 'serverRouteBlocked'
+            : error.kind === 'auth' ? (error.code === 'access_token_required' ? 'serverRouteNeedsToken' : 'serverRouteTokenRejected')
+              : 'serverTestNetworkError';
         setServerFormStatus(key, 'error');
         return false;
       } finally {
@@ -14156,6 +14659,8 @@
     async function storeServerFormInput() {
       const urlInput = document.getElementById('serverUrlInput');
       const labelInput = document.getElementById('serverLabelInput');
+      const tokenInput = document.getElementById('serverTokenInput');
+      const accessToken = String(tokenInput?.value || '').trim();
       const entered = urlInput?.value;
       setServerFormStatus('serverTestTesting', 'testing');
       const { url: baseUrl, error: inputError } = await resolveRouteInput(entered);
@@ -14179,24 +14684,38 @@
         instanceId: '', choice: 'auto', routes: [route], baseUrl,
       };
       let probe = { ok: false, kind: 'network' };
-      try { probe = await probeRoute(route, { bypassBackoff: true, samples: 1 }); } catch (_error) { /* offline: store it anyway */ }
+      try { probe = await probeRoute(route, { bypassBackoff: true, samples: 1, accessToken }); } catch (_error) { /* offline: store it anyway */ }
+      if (probe.kind === 'auth' && accessToken) {
+        // The token typed with the address was refused. Storing either would only park a
+        // server that cannot be read; the fields stay filled so the token can be fixed.
+        delete routeRuntime[route.id];
+        setServerFormStatus(probe.code === 'access_token_required' ? 'serverRouteNeedsToken' : 'serverRouteTokenRejected', 'error');
+        return false;
+      }
+      // Stored only once the address is kept, and only for this address.
+      const keepToken = () => { if (accessToken) setRouteAccessToken(baseUrl, accessToken); };
       if (probe.ok) {
         host.instanceId = String(probe.instanceId || '');   // written once, at creation (§5.1)
         const twin = hosts.find((item) => host.instanceId && item.instanceId === host.instanceId);
         if (twin) {
           twin.routes = [...hostRoutes(twin), route];
+          keepToken();
           saveServerRegistry();
           setServerFormStatus('serverRouteJoined', 'success', { name: twin.label });
           urlInput.value = ''; labelInput.value = '';
+          if (tokenInput) tokenInput.value = '';
           renderServerSettings(); refreshCurrentView();
           return true;
         }
       }
       hosts.push(host);
+      keepToken();
       saveServerRegistry();
       if (serverSelection.mode === 'custom') { serverSelection.custom.push(host.id); saveServerSelection(); }
       urlInput.value = ''; labelInput.value = '';
+      if (tokenInput) tokenInput.value = '';
       if (probe.kind === 'blocked') setServerFormStatus('serverRouteBlocked', 'error');
+      else if (probe.kind === 'auth') setServerFormStatus('serverAddedNeedsToken', 'error', { name: host.label });
       else if (probe.ok) setServerFormStatus('serverAdded', 'success', { name: host.label });
       else setServerFormStatus('serverAddedUnverified', 'success', { name: host.label });
       clearTimeout(serverFormStatusTimer);
@@ -14225,6 +14744,30 @@
       });
       document.getElementById('testServerBtn')?.addEventListener('click', testServerForm);
       document.getElementById('addServerBtn')?.addEventListener('click', () => { storeServerFromForm(); });
+      initAccessSignOut();
+    }
+
+    // Shown only when this page got in with the sign-in cookie. A loopback page, a server
+    // with no token, or an older server without the status route has nothing to sign out of.
+    async function initAccessSignOut() {
+      const row = document.getElementById('accessSignOutRow');
+      if (!row) return;
+      document.getElementById('accessSignOutBtn')?.addEventListener('click', async () => {
+        try {
+          await fetch(appPath('/api/access/logout'), {
+            method: 'POST', credentials: 'same-origin', cache: 'no-store',
+            headers: { 'Content-Type': 'application/json' }, body: '{}',
+          });
+        } catch (_error) { /* reload anyway: the server decides what the next load shows */ }
+        window.location.reload();
+      });
+      try {
+        const response = await fetch(appPath('/api/access/status'), { cache: 'no-store', credentials: 'same-origin' });
+        const status = response.ok ? await response.json() : null;
+        row.hidden = status?.method !== 'cookie';
+      } catch (_error) {
+        row.hidden = true;
+      }
     }
 
     function dashboardFetchStatusText(error) {
@@ -17568,7 +18111,8 @@
       const controller = new AbortController();
       const stop = () => controller.abort();
       (async () => {
-        const response = await fetch(serverPath(server, `/api/output-speed/jobs/${encodeURIComponent(jobId)}/events`), { signal: controller.signal });
+        const eventsUrl = serverPath(server, `/api/output-speed/jobs/${encodeURIComponent(jobId)}/events`);
+        const response = await fetch(eventsUrl, withRouteAccessToken(eventsUrl, { signal: controller.signal }));
         if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
         const reader = response.body.getReader(), decoder = new TextDecoder();
         let pending = '';
@@ -24031,6 +24575,9 @@
       usageReportState.error = null;
       usageReportRenderControls();
       usageReportRenderLoading();
+      // Session habits answer for the window this load is replacing, and are asked
+      // again once the new window's summary pair has answered (Refresh included).
+      if (typeof usageReportHabitsReset === 'function') usageReportHabitsReset(!!options.refresh);
       const server = usageReportServer();
       usageReportLoadVersion();
       // Captured, not re-read: a period switch that lands mid-flight must not
@@ -25210,6 +25757,356 @@
       host.append(hours, side);
     }
 
+    /* ---- Session habits (issue #97) ---------------------------------------
+       How sessions are used, read from /api/habits on the server this report
+       reads: their shape, how close their prompts ran to a context window the
+       harness recorded, and how much of each harness's prompt came from cache.
+       It is the report's fourth request and goes last, once the summary pair
+       has answered for the same window, so the server is never asked for it
+       while still computing those two; the Overview never asks at all. The
+       observation thresholds are the server's, read off the payload and
+       printed under the list, so the page cannot judge by one number and print
+       another. */
+
+    // The context table is a glance, not an inventory: the models with a
+    // recorded window first, then the busiest of the rest.
+    const USAGE_REPORT_HABITS_MODEL_ROWS = 8;
+    const usageReportHabitsState = {
+      // The window (server|from|to) the held answer is for; '' for none.
+      key: '',
+      data: null,
+      error: null,
+      loading: false,
+      // The window the request in flight was asked for.
+      pendingKey: '',
+      token: 0,
+      // Set by a Refresh or Retry load, spent by the next request.
+      refresh: false,
+      rereadTimer: null,
+    };
+
+    function usageReportHabitsReset(refresh = false) {
+      const state = usageReportHabitsState;
+      state.token += 1;
+      state.key = '';
+      state.pendingKey = '';
+      state.data = null;
+      state.error = null;
+      state.loading = false;
+      state.refresh = !!refresh;
+      if (state.rereadTimer) {
+        clearTimeout(state.rereadTimer);
+        state.rereadTimer = null;
+      }
+      usageReportRenderHabitsLoading();
+    }
+
+    // Due once the summary pair has answered for this very window, on a page the
+    // reader can see. Before that the server is still busy with the pair, and a
+    // fourth request would only contend with it for the same interpreter.
+    function usageReportHabitsDue(key) {
+      return usageReportSummaryWanted()
+        && !usageReportState.loading
+        && !usageReportState.summaryLoading
+        && usageReportState.summaryKey === key;
+    }
+
+    function usageReportEnsureHabits({ silent = false } = {}) {
+      const state = usageReportHabitsState;
+      const key = usageReportSummaryKey();
+      if (!silent && state.key === key && (state.data || state.error)) return;
+      if (state.loading && state.pendingKey === key) return;
+      if (!usageReportHabitsDue(key)) return;
+      const server = usageReportServer();
+      const { date_from, date_to } = usageReportWindows(usageReportState.period, usageReportState.back);
+      const refresh = state.refresh ? '&refresh=1' : '';
+      state.refresh = false;
+      const token = ++state.token;
+      state.loading = true;
+      state.pendingKey = key;
+      // The review-session filter is pinned open, as on the active-time request,
+      // so the session count here is the one the hero prints.
+      return fetchJsonWithRetry(
+        server,
+        `/api/habits?date_from=${date_from}&date_to=${date_to}&include_review_sessions=true${refresh}`,
+        { cache: 'no-store' },
+        { shouldContinue: () => token === state.token && usageReportState.active },
+      ).then(
+        (payload) => (payload && typeof payload === 'object' ? payload : { __error: new Error('empty response') }),
+        (error) => ({ __error: error }),
+      ).then((payload) => {
+        if (token !== state.token) return;
+        state.loading = false;
+        state.pendingKey = '';
+        // The window moved while this was out, so it answers for one not on screen.
+        if (key !== usageReportSummaryKey()) return;
+        if (payload.__error) {
+          // A request the reader walked away from is owed, not failed: the next
+          // visit asks again. A failed silent re-read leaves the answer standing.
+          if (!usageReportState.active) return;
+          if (silent && state.data) return;
+          state.error = payload.__error;
+          state.data = null;
+        } else {
+          state.data = payload;
+          state.error = null;
+        }
+        state.key = key;
+        usageReportRenderHabits();
+        if (!silent && !payload.__error && usageReportServedStale(payload)) usageReportArmHabitsReread(key);
+      });
+    }
+
+    // One quiet re-read when the answer came out of an entry the server is
+    // already recomputing, on the report's own delay; never refresh=1, which
+    // would start a second recompute of the same work.
+    function usageReportArmHabitsReread(key) {
+      const state = usageReportHabitsState;
+      if (state.rereadTimer) clearTimeout(state.rereadTimer);
+      state.rereadTimer = setTimeout(() => {
+        state.rereadTimer = null;
+        if (state.key !== key || !usageReportState.active) return;
+        if (typeof document !== 'undefined' && document.hidden) return;
+        usageReportEnsureHabits({ silent: true });
+      }, USAGE_REPORT_STALE_REREAD_MS);
+    }
+
+    // Sessions per day keep a decimal; an event count is printed whole, since an
+    // interpolated "34.8 events" reads as a measurement nobody made.
+    function usageReportHabitsNumber(value, digits = 1) {
+      const number = Number(value);
+      if (value === null || value === undefined || !Number.isFinite(number)) return USAGE_REPORT_EM;
+      return number.toLocaleString(langLocale(), { maximumFractionDigits: digits });
+    }
+
+    function usageReportHabitsWhole(value) {
+      return usageReportHabitsNumber(value, 0);
+    }
+
+    // A median and a 75th percentile, in that order, or a dash for no sessions.
+    function usageReportHabitsPair(spread, format) {
+      if (!spread || typeof spread !== 'object') return USAGE_REPORT_EM;
+      return `${format(spread.median)} · ${format(spread.p75)}`;
+    }
+
+    function usageReportHabitsObservationText(item) {
+      if (!item || typeof item !== 'object') return '';
+      if (item.kind === 'context_high') {
+        return t('usageReportHabitsObsContext', {
+          n: formatNumber(Number(item.sessions) || 0),
+          m: formatNumber(Number(item.measured_sessions) || 0),
+          tool: usageReportToolLabel(item.tool),
+          model: String(item.model ?? USAGE_REPORT_EM),
+          pct: usageReportShare(item.threshold),
+        });
+      }
+      if (item.kind === 'cache_low') {
+        return t('usageReportHabitsObsCache', {
+          share: usageReportShare(item.cache_share),
+          tool: usageReportToolLabel(item.tool),
+          pct: usageReportShare(item.threshold),
+        });
+      }
+      // A kind this build does not know prints nothing rather than its raw fields.
+      return '';
+    }
+
+    // The view model: everything the panel prints, from the payload alone.
+    function usageReportHabitsModel(payload) {
+      if (!payload || typeof payload !== 'object') return null;
+      const thresholds = payload.thresholds && typeof payload.thresholds === 'object' ? payload.thresholds : {};
+      const overall = payload.overall && typeof payload.overall === 'object' ? payload.overall : {};
+      const tools = Array.isArray(payload.by_tool) ? payload.by_tool : [];
+      const models = Array.isArray(payload.models) ? payload.models : [];
+      const ordered = [
+        ...models.filter((row) => row && row.context_window),
+        ...models.filter((row) => row && !row.context_window),
+      ];
+      const shown = ordered.slice(0, USAGE_REPORT_HABITS_MODEL_ROWS);
+      const observations = (Array.isArray(payload.observations) ? payload.observations : [])
+        .map(usageReportHabitsObservationText)
+        .filter(Boolean);
+      const has = (key) => thresholds[key] !== null && thresholds[key] !== undefined;
+      return {
+        overall,
+        tools,
+        models: shown,
+        hiddenModels: ordered.length - shown.length,
+        observations,
+        overLabel: has('context_high_share')
+          ? t('usageReportHabitsOverHint', { pct: usageReportShare(thresholds.context_high_share) })
+          : '',
+        rules: has('context_high_share') && has('cache_low_share') && has('cache_min_prompt_tokens')
+          ? t('usageReportHabitsRules', {
+            context: usageReportShare(thresholds.context_high_share),
+            cache: usageReportShare(thresholds.cache_low_share),
+            tokens: formatTokenCount(thresholds.cache_min_prompt_tokens),
+          })
+          : '',
+        unavailableTools: Array.isArray(payload.unavailable_tools) ? payload.unavailable_tools : [],
+        isEmpty: !(Number(overall.session_count) > 0),
+      };
+    }
+
+    // A null value is a figure still on its way: it gets the loading placeholder.
+    function usageReportHabitsKpi(label, value, sub, hint) {
+      const box = document.createElement('div');
+      const name = document.createElement('div');
+      name.className = 'usage-report-kpi-label';
+      name.textContent = label;
+      if (hint) name.title = hint;
+      const figure = document.createElement('div');
+      figure.className = 'usage-report-kpi-value mono';
+      if (value === null) renderLoadingPlaceholder(figure);
+      else figure.textContent = value;
+      const line = document.createElement('div');
+      line.className = 'usage-report-kpi-sub mono';
+      line.textContent = sub || '';
+      box.append(name, figure, line);
+      return box;
+    }
+
+    function usageReportHabitsLabels() {
+      return [
+        [t('usageReportHabitsPerDay'), ''],
+        [t('usageReportHabitsEvents'), t('usageReportHabitsEventsHint')],
+        [t('usageReportHabitsActive'), t('activeTimeHint')],
+        [t('usageReportHabitsCache'), t('usageReportHabitsCacheHint')],
+      ];
+    }
+
+    function usageReportHabitsCells(tr, texts) {
+      texts.forEach(([text, title]) => {
+        const cell = document.createElement('td');
+        cell.className = 'mono';
+        cell.textContent = text;
+        if (title) cell.title = title;
+        tr.append(cell);
+      });
+      return tr;
+    }
+
+    function usageReportRenderHabitsLoading() {
+      const kpis = document.getElementById('usageReportHabitsKpis');
+      if (!kpis) return;
+      document.getElementById('usageReportHabitsState').hidden = true;
+      document.getElementById('usageReportHabitsBody').hidden = false;
+      kpis.replaceChildren(...usageReportHabitsLabels().map(([label, hint]) => usageReportHabitsKpi(label, null, '', hint)));
+      ['usageReportHabitsAgentsBody', 'usageReportHabitsModelsBody', 'usageReportHabitsObservations']
+        .forEach((id) => document.getElementById(id).replaceChildren());
+      ['usageReportHabitsModelsNote', 'usageReportHabitsRules']
+        .forEach((id) => usageReportText(document.getElementById(id), ''));
+    }
+
+    function usageReportRenderHabits() {
+      const kpis = document.getElementById('usageReportHabitsKpis');
+      if (!kpis) return;
+      const state = usageReportHabitsState;
+      if (state.key !== usageReportSummaryKey()) {
+        // Not answered for this window yet: placeholders, and the request if it is due.
+        usageReportRenderHabitsLoading();
+        usageReportEnsureHabits();
+        return;
+      }
+      const notice = document.getElementById('usageReportHabitsState');
+      const body = document.getElementById('usageReportHabitsBody');
+      if (state.error || !state.data) {
+        const error = state.error;
+        body.hidden = true;
+        notice.hidden = false;
+        notice.textContent = t('usageReportHabitsUnavailable', {
+          error: (error && error.message) || String(error || ''),
+        });
+        return;
+      }
+      notice.hidden = true;
+      body.hidden = false;
+      const model = usageReportHabitsModel(state.data);
+      const overall = model.overall;
+      const empty = model.isEmpty;
+      const [perDay, events, active, cache] = usageReportHabitsLabels();
+      kpis.replaceChildren(
+        usageReportHabitsKpi(perDay[0], empty ? USAGE_REPORT_EM : usageReportHabitsNumber(overall.sessions_per_active_day),
+          empty ? '' : t('usageReportHabitsPerDaySub', {
+            n: formatNumber(Number(overall.session_count) || 0),
+            d: formatNumber(Number(overall.active_days) || 0),
+          }), perDay[1]),
+        usageReportHabitsKpi(events[0], overall.events ? usageReportHabitsWhole(overall.events.median) : USAGE_REPORT_EM,
+          overall.events ? t('usageReportHabitsP75', { value: usageReportHabitsWhole(overall.events.p75) }) : '', events[1]),
+        usageReportHabitsKpi(active[0], overall.active_ms ? formatDurationUnits(overall.active_ms.median) : USAGE_REPORT_EM,
+          overall.active_ms ? t('usageReportHabitsP75', { value: formatDurationUnits(overall.active_ms.p75) }) : '', active[1]),
+        usageReportHabitsKpi(cache[0], usageReportShare(overall.cache_share),
+          overall.cache_share === null || overall.cache_share === undefined ? '' : t('usageReportHabitsCacheSub'), cache[1]),
+      );
+
+      const agents = document.createDocumentFragment();
+      model.tools.forEach((row) => {
+        const tr = document.createElement('tr');
+        const name = document.createElement('td');
+        name.append(createToolIdentity(row.tool));
+        tr.append(name);
+        agents.append(usageReportHabitsCells(tr, [
+          [usageReportFigure(row.session_count, formatNumber)],
+          [usageReportHabitsNumber(row.sessions_per_active_day)],
+          [usageReportHabitsPair(row.events, usageReportHabitsWhole)],
+          [usageReportHabitsPair(row.active_ms, formatDurationUnits)],
+          [usageReportShare(row.cache_share)],
+        ]));
+      });
+      if (!model.tools.length) agents.append(usageReportNoticeRow(6, t('usageReportEmptyPeriod')));
+      document.getElementById('usageReportHabitsAgentsBody').replaceChildren(agents);
+
+      const overHead = document.getElementById('usageReportHabitsOverHead');
+      if (overHead) overHead.title = model.overLabel;
+      const contexts = document.createDocumentFragment();
+      model.models.forEach((row) => {
+        const tr = document.createElement('tr');
+        const name = document.createElement('td');
+        const wrap = document.createElement('span');
+        wrap.className = 'usage-report-habit-model';
+        const label = document.createElement('span');
+        label.className = 'usage-report-tile-name-label';
+        label.textContent = String(row.model ?? USAGE_REPORT_EM);
+        label.title = label.textContent;
+        const tool = document.createElement('span');
+        tool.className = 't';
+        tool.textContent = usageReportToolLabel(row.tool);
+        wrap.append(label, tool);
+        name.append(wrap);
+        tr.append(name);
+        const measured = Number(row.measured_sessions) || 0;
+        const over = row.sessions_over_threshold;
+        contexts.append(usageReportHabitsCells(tr, [
+          [usageReportFigure(row.sessions, formatNumber)],
+          [row.context_window ? formatTokenCount(row.context_window) : USAGE_REPORT_EM],
+          [
+            usageReportHabitsPair(row.peak_share, usageReportShare),
+            row.peak_share ? t('usageReportHabitsPeakMax', { pct: usageReportShare(row.peak_share.max) }) : '',
+          ],
+          [over === null || over === undefined || !measured ? USAGE_REPORT_EM : `${formatNumber(Number(over) || 0)} / ${formatNumber(measured)}`],
+          [usageReportShare(row.cache_share)],
+        ]));
+      });
+      if (!model.models.length) contexts.append(usageReportNoticeRow(6, t('usageReportEmptyPeriod')));
+      document.getElementById('usageReportHabitsModelsBody').replaceChildren(contexts);
+      usageReportText(document.getElementById('usageReportHabitsModelsNote'),
+        model.hiddenModels > 0 ? t('usageReportHabitsMore', { n: formatNumber(model.hiddenModels) }) : '');
+
+      const list = document.getElementById('usageReportHabitsObservations');
+      const items = model.observations.length ? model.observations : [t('usageReportHabitsObsNone')];
+      list.replaceChildren(...items.map((text) => {
+        const li = document.createElement('li');
+        li.textContent = text;
+        if (!model.observations.length) li.className = 'is-quiet';
+        return li;
+      }));
+      const rules = [model.rules];
+      if (model.unavailableTools.length) {
+        rules.push(t('usageReportHabitsToolsMissing', { tools: model.unavailableTools.map(usageReportToolLabel).join(', ') }));
+      }
+      usageReportText(document.getElementById('usageReportHabitsRules'), rules.filter(Boolean).join(' '));
+    }
+
     /* The three ranking tables sort the same way: click a header to rank by that
        column, click it again to flip the direction. A sort is a reader's choice
        about the data rather than a fact about it, so it survives a reload --
@@ -26103,6 +27000,7 @@
       usageReportRenderHeat(model);
       usageReportRenderPodium(model);
       usageReportRenderWhen(model);
+      usageReportRenderHabits();
       usageReportRenderAgents(model);
       usageReportRenderModels(model);
       usageReportRenderProjects(model);
@@ -26303,7 +27201,8 @@
 
       try {
         const server = ownerServer || LOCAL_SERVER;
-        const res = await fetch(serverPath(server, `/api/session?tool=${encodeURIComponent(tool)}&session_id=${encodeURIComponent(sessionId)}`));
+        const detailUrl = serverPath(server, `/api/session?tool=${encodeURIComponent(tool)}&session_id=${encodeURIComponent(sessionId)}`);
+        const res = await fetch(detailUrl, withRouteAccessToken(detailUrl));
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         const session = data.session || {};
@@ -26596,7 +27495,7 @@
     // Token Composition Flow
     // ==========================================
     function resetTokenComposition() {
-      // A still-running animateCacheHitBar from the previous period writes its
+      // A still-running cache bar animation from the previous period writes its
       // stale percentage straight back over any width we set (anime keeps
       // ticking on the element no matter what we set). Stop it before the
       // widths below, so nothing can overwrite them.
@@ -26650,9 +27549,17 @@
         const bReason = document.getElementById('compReasoningBar');
         if (bIn) bIn.style.width = `${Math.max(1, inPctNum)}%`;
         if (bCache) {
-          if (window.TokDashAnimations && typeof window.TokDashAnimations.animateCacheHitBar === 'function') {
-            window.TokDashAnimations.animateCacheHitBar(bCache, cachePctNum);
+          // A share of the total, not a hit rate: the segment keeps the colour
+          // of its class (and of its legend dot), and only its width animates.
+          // Never animateCacheHitBar, which grades the colour like a hit rate.
+          const anims = window.TokDashAnimations;
+          if (anims && typeof anims.animateShareBar === 'function') {
+            anims.animateShareBar(bCache, cachePctNum);
           } else {
+            // No animation module yet, or an older cached one without
+            // animateShareBar: set the width directly, and take back any inline
+            // colour an earlier version painted, so the class colour shows here too.
+            bCache.style.backgroundColor = '';
             bCache.style.width = `${Math.max(1, cachePctNum)}%`;
           }
         }
@@ -29657,9 +30564,14 @@
       return resp.json();
     }
 
+    // Whether this page writes through the loopback token rather than enrollment. A
+    // loopback page always does; a Tailscale Serve page does when the server says
+    // Serve vouched for a signed-in tailnet user (plane 'local'), which the page
+    // cannot see from its own hostname.
     function updateIsLocalHost() {
       const h = location.hostname;
-      return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1';
+      if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1') return true;
+      return Boolean(updateCapabilityInfo && updateCapabilityInfo.plane === 'local');
     }
 
     function updateUi() {

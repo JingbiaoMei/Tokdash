@@ -4,6 +4,45 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2.8.0 - 2026-12-11
+
+### Added
+
+- The Report tab has a **Session habits** panel after "When you work", on the Report's own period and server controls. It shows sessions per active day, events and active time per session (median and p75), and cache reuse, overall and per agent. A context-window table by model compares each session's peak prompt with the window the harness itself recorded and counts the sessions that came near it; today only Codex records a window, so other models show "—" and nothing is inferred. Up to four rule-based observations follow, such as sessions that peaked at 80% or more of their window, or cache reuse under 50% across a million prompt tokens. Cache reuse is cache reads ÷ (input + cache reads), the Hit % convention, and reads "—" for a source that records no cache reads rather than a false 0%. It uses only data Tokdash already has: no LLM, no network. The figures come from the new `GET /api/habits`, documented in `docs/reference/API.md`, whose session counts match `/api/active-time`. (#320)
+- An opt-in access token for reads from other machines. Set `TOKDASH_ACCESS_TOKEN`, a file named by `TOKDASH_ACCESS_TOKEN_FILE`, or `serve --access-token-file` (16-512 printable ASCII characters), and every request that does not come from this machine must present it: the page, every `/api/*` route, `/health`, static files, the manifest and the service worker. API clients send `Authorization: Bearer`; browsers get a sign-in page that sets an HttpOnly, SameSite=Strict cookie holding a signed expiry, never the token. Each wrong token is delayed by a second, and 20 failures in ten minutes from one address answer 429. The token grants reads only: write endpoints keep their loopback, tailnet and pairing rules. `TOKDASH_ACCESS_TOKEN_LOOPBACK=require` gates this machine too. `tui`, `report` and the statusline scripts accept the same token; the native companions cannot send it yet. With nothing configured nothing changes, except that `serve` now warns when it binds to a non-loopback address without a token. See `docs/guides/REMOTE_ACCESS.md`. (#321)
+- Companion: Settings -> Server update starts the selected server's own update when the user clicks it, the one write in the companion contract. It inspects the server read-only first, checks that the address still reaches the same install, joins an update that is already running, and otherwise offers a copyable `tokdash update`. Authorization is the server's existing chain: the local write token, or a `tokdash update-enroll` pairing code for a remote server, held in memory and sent only over https. `/api/update/start` accepts an optional `"client": "companion"`, which only labels the job's trigger, and the `/api/update/*` endpoints are now documented in `docs/reference/API.md`. (#322)
+- Companion: connection failures are told apart instead of all reading "Offline": not running (connection refused), can't reach the server, certificate error, not authorized, busy or rebuilding after an update, server error, incompatible server, and bad response. A server that is being updated reads "Restarting". (#322)
+- Companion: direct-download builds update themselves from Settings -> Updates -> Install and restart. A download is installed only if its ECDSA P-256 signature verifies against a public key built into the app, and the swap rolls back on any failure; Microsoft Store installs stay Store-managed. One-line installers, `companion/install/install.sh` for macOS and `install.ps1` for Windows, install or upgrade the companion with the same check, and `--with-backend` on macOS also runs `pipx install tokdash` and `tokdash setup`. The signing key is now provisioned, so the next companion release is the first whose updater and installers verify signatures. (#323, #328)
+
+### Changed
+
+- `python3 main.py` is deprecated. It prints a one-line notice on stderr naming `python3 -m tokdash serve` (`tokdash serve` when installed) and otherwise behaves exactly as before. It will be removed in a later release. (#317)
+- Companion: automatic update checks are opt-in again. 1.1.0 turned them on by default, against the app's own privacy policy; the choice now lives in a new setting that defaults to off, so every user is asked once. (#323)
+- Unused assets are gone. Two agent icons nothing had loaded since the transparent marks replaced them leave the package, and six unreferenced demo screenshots leave `docs/assets/`. A new test fails when a packaged static file is not referenced, or a referenced one is not packaged. (#318)
+- The READMEs show a short GIF of the dashboard refreshing and scrolling, recorded from the dev fixture, in all six languages. `scripts/record_readme_gif.py` re-records it. (#319)
+- `docs/development/ROADMAP.md` marks the work in this release as done. (#327)
+
+### Fixed
+
+- Claude Code subagents that ran in a worktree (`isolation: "worktree"`, or `claude --worktree`) count under their repository's project instead of as projects of their own named `agent-...`. A `cwd` under `<repo>/.claude/worktrees/<name>` resolves to `<repo>`, which still works after the worktree is deleted, and a stored subagent row whose log Claude has since removed takes its parent session's project. Stored Claude Code sessions are reparsed once after the update, so the first load can take longer. (#326)
+- The Token Composition bar's cache-read segment keeps its own green after a refresh or range change. It was animated by the hit-rate helper, which graded the token share as if it were a hit rate and painted, say, a 69.9% share amber over the segment's colour. (#324)
+
+## 2.7.9 - 2026-12-10
+
+### Security
+
+- A crafted link could run script on the dashboard. The base path a request supplied through `?base=`, `X-Forwarded-Prefix` or `X-Script-Name` was written verbatim into the page's inline script, the service worker and the manifest, so a link such as `http://127.0.0.1:55423/?base=";…;x="` ran on the dashboard's own origin, where it could read usage data and the write token and then change settings or start an update. Request-supplied base paths are now accepted only as plain path segments of unreserved URL characters, and anything else is ignored; `TOKDASH_PUBLIC_BASE_PATH`, which the operator sets, is unchanged. Every release from 1.0.0 to 2.7.8 is affected. (#315)
+
+### Added
+
+- `tokdash setup` asks for English or 简体中文 first and prints the plan, every question and the summary in that language. Enter keeps the language the last setup saved, or picks Chinese when the locale is Chinese, and `TOKDASH_SETUP_LANG` answers in advance, so `--auto` can print in Chinese too. The choice is saved as `language` in `config.json` once setup applies, and a browser with no language of its own opens the dashboard in it. `--json`, doctor, update, uninstall and the TUI stay English. (#312)
+- A dashboard opened through Tailscale Serve by a signed-in user on a user-owned device is treated as local for writes, so the Update button, settings and quota consent work there instead of being read-only. It applies only when the server is bound to loopback, `Host` is a MagicDNS machine name, `Tailscale-User-Login` is present without `Tailscale-Funnel-Request`, Origin/Referer is that page's own https origin, and the per-process write token is sent. `TOKDASH_TAILNET_WRITES=0` turns it off; tagged devices keep the pairing path for updates. (#314)
+
+### Changed
+
+- The README's quick start and install sections tell you to run `pipx ensurepath` when `tokdash` is not found after a pipx install, in all six languages. (#311)
+- `docs/development/ROADMAP.md` lists the open work in one table with its status and tracking issue, marks what has shipped, and records the follow-ups found while building the open items. (#316)
+
 ## 2.7.8 - 2026-12-09
 
 ### Added

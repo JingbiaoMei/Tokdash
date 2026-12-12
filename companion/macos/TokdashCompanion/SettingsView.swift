@@ -42,6 +42,11 @@ struct SettingsView: View {
                 Button(L10n.t("route_check")) { Task { await checkRoutes() } }
                     .disabled(checkingRoutes)
             }
+            // Server update (contract §Server update): the companion's one write, for the one
+            // server picked here. Outside the Updates section on purpose: it updates the
+            // server, not this app.
+            ServerUpdateSection(updater: store.serverUpdate,
+                                servers: store.settings.servers.filter { CompanionStore.isValidBaseURL($0.baseURL) })
             Section(L10n.t("section_startup")) {
                 Toggle(L10n.t("launch_at_login"), isOn: $launchAtLogin)
             }
@@ -89,6 +94,11 @@ struct SettingsView: View {
                         Button(L10n.t("update_view")) { store.openUpdatePage() }
                         Button(L10n.t("update_skip")) { store.skipUpdate(version: version) }
                     }
+                }
+                // Companion self-update (SelfUpdate.swift): Install when this copy can verify
+                // and replace itself, otherwise a caption saying why not.
+                if let version = store.updateAvailableVersion {
+                    SelfUpdateControls(version: version)
                 }
                 Text(store.lastUpdateCheckText)
                     .font(.caption)
@@ -483,5 +493,118 @@ private struct BlueSettingsSwitch: ToggleStyle {
         .accessibilityRepresentation {
             Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
         }
+    }
+}
+
+/// Settings -> Server update (contract §Server update). The section names one server - the
+/// one picked here - on every line and on the button. Opening it and picking a server only
+/// read (`GET /health`, `GET /api/update/capability`); the update itself is the button. The
+/// flow lives on ``CompanionStore/serverUpdate``, so a running update keeps being watched
+/// after this window closes.
+private struct ServerUpdateSection: View {
+    @EnvironmentObject var store: CompanionStore
+    @ObservedObject var updater: BackendUpdater
+    let servers: [CompanionServerSettings]
+    @State private var selectedID = ""
+    @State private var pairingCode = ""
+    @State private var copied = false
+
+    var body: some View {
+        Section(L10n.t("srvupd_section")) {
+            if servers.count > 1 {
+                Picker(L10n.t("srvupd_server"), selection: $selectedID) {
+                    ForEach(servers) { server in
+                        Text(server.label).tag(server.id)
+                    }
+                }
+                // A running update keeps its server: the menu unlocks when the job ends.
+                .disabled(updater.state.isActive)
+            }
+            let shown = updater.view
+            Text(shown.headline)
+                .fixedSize(horizontal: false, vertical: true)
+            if let detail = shown.detail {
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let note = shown.note {
+                Text(note).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !shown.steps.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(0..<min(shown.steps.count, shown.stepLabels.count), id: \.self) { index in
+                        Label(shown.stepLabels[index], systemImage: Self.symbol(for: shown.steps[index]))
+                            .font(.caption)
+                            .foregroundStyle(shown.steps[index] == "todo" ? Color.secondary : Color.primary)
+                    }
+                }
+            }
+            if let command = shown.manualCommand {
+                if let label = shown.manualLabel {
+                    Text(label).font(.caption).foregroundStyle(.secondary)
+                }
+                HStack {
+                    Text(command)
+                        .font(.system(.body, design: .monospaced))
+                        .textSelection(.enabled)
+                    Spacer()
+                    Button(L10n.t(copied ? "srvupd_copied" : "srvupd_copy")) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(command, forType: .string)
+                        copied = true
+                    }
+                }
+            }
+            if shown.showsPairing {
+                HStack {
+                    TextField(L10n.t("srvupd_pair"), text: $pairingCode)
+                        .textFieldStyle(.roundedBorder)
+                    Button(L10n.t("srvupd_pair")) {
+                        // A code is single-use server-side whether or not it was right.
+                        let code = pairingCode
+                        pairingCode = ""
+                        Task { await updater.pair(code: code) }
+                    }
+                    .disabled(pairingCode.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            HStack {
+                if let action = shown.action {
+                    Button(action) { Task { await updater.start() } }
+                        .buttonStyle(.borderedProminent)
+                }
+                if shown.canRecheck {
+                    Button(L10n.t(updater.state.kind == .failed ? "srvupd_try_again" : "srvupd_check_again")) {
+                        Task { await updater.recheck() }
+                    }
+                }
+            }
+        }
+        .onAppear { pick(initial: true) }
+        .onChange(of: selectedID) { _, _ in pick(initial: false) }
+    }
+
+    private static func symbol(for step: String) -> String {
+        switch step {
+        case "done": return "checkmark.circle.fill"
+        case "now": return "circle.inset.filled"
+        default: return "circle"
+        }
+    }
+
+    /// The server already being updated stays picked; otherwise the first enabled one.
+    private func pick(initial: Bool) {
+        if initial {
+            let current = updater.server.flatMap { current in servers.first { $0.id == current.id } }
+            let want = (current ?? servers.first(where: \.enabled) ?? servers.first)?.id ?? ""
+            if selectedID != want {
+                selectedID = want // onChange inspects it
+                return
+            }
+        }
+        guard let server = servers.first(where: { $0.id == selectedID }) else { return }
+        copied = false
+        Task { await updater.select(server, activeRoute: store.activeRoutes[server.id]) }
     }
 }

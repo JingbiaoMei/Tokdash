@@ -107,6 +107,7 @@ public partial class SettingsWindow : Window
         // Settings-open only (contract E7): GET /api/version, then /api/update-check when the
         // server itself has consent. Never a schedule, never a POST, silent on failure.
         _ = Store.FetchServerUpdateInfoAsync();
+        InitServerUpdate();
     }
 
     private IEnumerable<CheckBox> ComponentBoxes() => new[]
@@ -175,7 +176,8 @@ public partial class SettingsWindow : Window
 
     private void Store_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(CompanionStore.UpdateStatus) or nameof(CompanionStore.ShowsUpdateBadge))
+        if (e.PropertyName is nameof(CompanionStore.UpdateStatus) or nameof(CompanionStore.ShowsUpdateBadge)
+            or nameof(CompanionStore.SelfUpdateState) or nameof(CompanionStore.CanInstallUpdate))
             Dispatcher.BeginInvoke(RenderUpdateSection);
         if (e.PropertyName is nameof(CompanionStore.ServerRuntimeVersion) or nameof(CompanionStore.ServerUpdateBadgeVersion))
             Dispatcher.BeginInvoke(RenderServerDiagnostics);
@@ -196,6 +198,7 @@ public partial class SettingsWindow : Window
         ViewUpdateBtn.Visibility = available is null ? Visibility.Collapsed : Visibility.Visible;
         SkipUpdateBtn.Visibility = available is null ? Visibility.Collapsed : Visibility.Visible;
         LastCheckedText.Text = Store.LastUpdateCheckText;
+        RenderSelfUpdate(available);
 
         if (status.Kind == UpdateStatusKind.Checking)
         {
@@ -222,6 +225,45 @@ public partial class SettingsWindow : Window
         {
             SetUpdateStatus(L10n.T("update_manual_hint"), "SettingsMuted");
         }
+    }
+
+    /// <summary>Install button plus its caption: progress or failure while/after installing,
+    /// otherwise what Install will do, or why this copy cannot install updates itself.</summary>
+    private void RenderSelfUpdate(string? available)
+    {
+        var state = Store.SelfUpdateState;
+        bool busy = state.InProgress;
+        InstallUpdateBtn.Visibility = available is not null && (Store.CanInstallUpdate || busy)
+            ? Visibility.Visible : Visibility.Collapsed;
+        InstallUpdateBtn.IsEnabled = Store.CanInstallUpdate;
+        CheckUpdateBtn.IsEnabled = CheckUpdateBtn.IsEnabled && !busy;
+        SkipUpdateBtn.IsEnabled = !busy;
+
+        string? text = CompanionStore.SelfUpdateStatusText(state);
+        string brush = state.Phase == SelfUpdatePhase.Failed ? "SettingsError" : "SettingsMuted";
+        if (text is null && available is not null)
+        {
+            text = Store.CanInstallUpdate
+                ? L10n.T("self_update_hint")
+                : CompanionStore.SelfUpdateBlockText(Store.SelfUpdateBlock);
+        }
+        SelfUpdateText.Text = text ?? "";
+        SelfUpdateText.Foreground = (Brush)FindResource(brush);
+        SelfUpdateText.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private async void InstallUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await Store.InstallUpdateAsync();
+        }
+        catch (Exception ex)
+        {
+            // async void: an escaped exception would take the tray process down.
+            Diag.Log($"InstallUpdate_Click: {ex.GetType().Name} {ex.Message}");
+        }
+        RenderUpdateSection();
     }
 
     private void SetUpdateStatus(string text, string brushKey)
@@ -282,6 +324,7 @@ public partial class SettingsWindow : Window
         AutoUpdateHint.Text = L10n.T("update_auto_check_hint");
         CheckUpdateBtn.Content = L10n.T("update_check_now");
         ViewUpdateBtn.Content = L10n.T("update_view");
+        InstallUpdateBtn.Content = L10n.T("self_update_install");
         SkipUpdateBtn.Content = L10n.T("update_skip");
         PackagedVersionLabel.Text = L10n.T("section_version");
         PackagedVersionText.Text = L10n.T("update_current_version", UpdateChecker.CurrentVersion);

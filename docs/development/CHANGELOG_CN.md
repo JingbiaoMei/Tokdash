@@ -7,6 +7,18 @@
   [CHANGELOG.md](https://github.com/JingbiaoMei/Tokdash/blob/main/docs/development/CHANGELOG.md)，本页面在每节末尾附上对应的 PR。
 - 未收录的版本表示尚未翻译，应用内同样回落英文。
 
+## 2.8.1 - 2026-12-12
+
+### 新增
+
+- 定价数据库升级到 2.0.51，新增 OpenAI 于 12 月 11 日发布的 gpt-6.3-astra，价格为每百万 token 输入 8 美元、输出 40 美元，与 gpt-6.2-astra 相同；此前它的用量按 0 美元计算。同时新增 ergo-1.0:tee、gemini-nano-banana-3、gemma-4-31b-it:tee、qwen3.5-27b:tee、qwen3.6-27b:tee 和 qwen3.8-27b:tee。既有模型的价格保持不变。
+
+### 修复
+
+- 按预设时段统计的「项目详情」等洞察数据现在会包含最后一天的最后一刻，在夏令时切换当天也能保持准确。在 Windows 上，查询全部时间段不再报服务器错误。
+
+相关 PR：#330、#333、#332、#313
+
 ## 2.8.0 - 2026-12-11
 
 ### 新增

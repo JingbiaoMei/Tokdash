@@ -1,6 +1,24 @@
 {
-  "current": "2.8.0",
+  "current": "2.8.1",
   "releases": [
+    {
+      "version": "2.8.1",
+      "date": "2026-12-12",
+      "sections": [
+        {
+          "type": "added",
+          "items": [
+            "Pricing DB 2.0.51 adds gpt-6.3-astra, which OpenAI released on December 11, at $8 input / $40 output per million tokens, the same as gpt-6.2-astra. Its usage was counted as $0 before. It also adds ergo-1.0:tee, gemini-nano-banana-3, gemma-4-31b-it:tee, qwen3.5-27b:tee, qwen3.6-27b:tee and qwen3.8-27b:tee. Existing model rates are unchanged."
+          ]
+        },
+        {
+          "type": "fixed",
+          "items": [
+            "Project Details and other insight figures for a preset period now include the very end of the last day, and stay correct on days the clocks change. On Windows, the all-time period no longer fails with a server error."
+          ]
+        }
+      ]
+    },
     {
       "version": "2.8.0",
       "date": "2026-12-11",

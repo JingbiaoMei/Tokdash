@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2.8.1 - 2026-12-12
+
+### Added
+
+- Pricing DB 2.0.51 adds `gpt-6.3-astra`, released by OpenAI on 2026-12-11, at OpenAI's standard rates: $8 input / $40 output per MTok, cache $0.40 read / $10 write, the same as `gpt-6.2-astra`. Its usage was costed at $0 until now. The 2026-12-11 bot scan also adds `ergo-1.0:tee`, `gemini-nano-banana-3`, `gemma-4-31b-it:tee`, `qwen3.5-27b:tee`, `qwen3.6-27b:tee` and `qwen3.8-27b:tee`. Existing model rates are unchanged. (#330, #333)
+
+### Changed
+
+- The Companion section of all six READMEs gives the one-line install commands for macOS and Windows, says the updater and installers verify the project's own update signature, names GitHub's public releases as the one other host the companion contacts when it checks for or installs an update, and lists the two languages the companion ships, English and Simplified Chinese. (#332)
+
+### Fixed
+
+- `/api/insights` with a named `period` (`today`, `week`, `all` or a day count) includes the whole final day, as an explicit `date_from`/`date_to` range already did. The window ended at 23:59:59.999 against an exclusive upper bound, which dropped the final millisecond, and the end took the UTC offset of the day's start, so on a clock-change day it ran an hour long or short. On Windows, `period=all` answered 500 because its pre-1970 start date could not be converted. Named periods now use the same date-range parser as explicit ranges: the window ends at the next local midnight, and each boundary takes its own date's offset. (#313, thanks @ZiyanZhuang)
+
 ## 2.8.0 - 2026-12-11
 
 ### Added

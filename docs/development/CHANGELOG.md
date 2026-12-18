@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2.8.2 - 2026-12-18
+
+### Added
+
+- Pricing DB 2.0.52 adds `deepseek-v4.1-flash-1214` at DeepSeek's official peak rates: $0.30 input / $1.20 output per MTok, cache read $0.006, the same as `deepseek-v4.1-flash`. It also adds `deepseek-v4.1-flash-1214:tee`, `mistral-5-flash`, `mistral-5-nano` and `muse-ember-1.1` at OpenRouter rates. Existing model rates are unchanged. (#335)
+
+### Fixed
+
+- The Codex quota card shows the reset time of a window that has started but still reads 0% used. Codex reports usage as a whole number, so a window with a little usage reads 0%, and tokdash dropped its reset time on the assumption that a 0% window had not started. The card then read "100.0% left" with no reset time. The reset time is now dropped only when it is a full window away, which is how Codex reports a window that has not started. (#337)
+
 ## 2.8.1 - 2026-12-12
 
 ### Added

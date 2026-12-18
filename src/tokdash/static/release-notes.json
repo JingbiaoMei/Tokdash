@@ -1,6 +1,24 @@
 {
-  "current": "2.8.1",
+  "current": "2.8.2",
   "releases": [
+    {
+      "version": "2.8.2",
+      "date": "2026-12-18",
+      "sections": [
+        {
+          "type": "added",
+          "items": [
+            "Pricing DB 2.0.52 adds deepseek-v4.1-flash-1214 at DeepSeek's official rates, $0.30 input / $1.20 output per million tokens, the same as deepseek-v4.1-flash. It also adds deepseek-v4.1-flash-1214:tee, mistral-5-flash, mistral-5-nano and muse-ember-1.1. Existing model rates are unchanged."
+          ]
+        },
+        {
+          "type": "fixed",
+          "items": [
+            "The Codex quota card shows the reset time of a window that has started but still reads 0% used. Before, a window with a little usage showed 100% left and no reset time."
+          ]
+        }
+      ]
+    },
     {
       "version": "2.8.1",
       "date": "2026-12-12",

@@ -10,7 +10,7 @@ import urllib.request
 import time
 
 from ... import clientpaths
-from ...codex_quota_windows import classify_codex_api_windows
+from ...codex_quota_windows import classify_codex_api_windows, fixed_window_seconds
 from .types import QuotaSnapshot
 
 CODEX_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage"
@@ -82,6 +82,38 @@ def _status_snapshot(status: str, captured_at: int, raw: dict[str, Any], account
     )
 
 
+# How far short of a full window an idle window's reset may land. Codex computes it a
+# moment before the reading is captured: up to ~40 s short in session logs, ~15 s from
+# the API.
+_IDLE_RESET_SLACK_SECONDS = 120
+
+
+def _is_idle_window_reset(bucket_payload: dict[str, Any], resets_at: int | None, captured_at: int) -> bool:
+    """Whether a 0%-used window's reset is Codex's placeholder for a timer not yet started.
+
+    An idle window has no reset yet, so Codex reports one a full window length from now,
+    and it moves forward with every reading. Once the timer starts, the reset is fixed and
+    counts down. ``used_percent`` is a whole number, so a started window with a little
+    usage still reads 0, and its reset is real. A reset that is clearly closer than a full
+    window is therefore kept. Without a window length the two cannot be told apart, so the
+    reset is treated as a placeholder.
+    """
+    if resets_at is None:
+        return True
+    window_seconds = fixed_window_seconds(bucket_payload)
+    if not window_seconds:
+        return True
+    # The API's own countdown is immune to clock skew between this machine and Codex.
+    remaining: float = resets_at - captured_at
+    reset_after = bucket_payload.get("reset_after_seconds")
+    if reset_after is not None:
+        try:
+            remaining = float(reset_after)
+        except (TypeError, ValueError):
+            pass
+    return remaining >= window_seconds - _IDLE_RESET_SLACK_SECONDS
+
+
 def _bucket_snapshot(
     *,
     rate_limits: dict[str, Any],
@@ -98,11 +130,9 @@ def _bucket_snapshot(
         return None
     account = str(rate_limits.get("account_id") or "default")
     resets_at = _parse_time(_first_present(bucket_payload, "resets_at", "reset_at", "resetAt"))
-    if not used_percent:
-        # Codex's rolling-window API returns resets_at ~= captured_at + window_length even
-        # for an idle window (0% used, timer hasn't actually started on first use yet). That
-        # is a phantom reset, not a real one -- null it out so idle buckets render "reset --",
-        # mirroring how Claude already treats its null buckets.
+    if not used_percent and _is_idle_window_reset(bucket_payload, resets_at, captured_at):
+        # An idle window's reset is a placeholder, not a real one -- null it out so idle
+        # buckets render "reset --", mirroring how Claude already treats its null buckets.
         resets_at = None
     return QuotaSnapshot(
         provider="codex",

@@ -7,7 +7,7 @@ FIVE_HOUR_SECONDS = 5 * 60 * 60
 SEVEN_DAY_SECONDS = 7 * 24 * 60 * 60
 
 
-def _fixed_window_seconds(window: dict[str, Any]) -> int | None:
+def fixed_window_seconds(window: dict[str, Any]) -> int | None:
     try:
         seconds = window.get("limit_window_seconds")
         if seconds is None:
@@ -21,7 +21,7 @@ def _fixed_window_seconds(window: dict[str, Any]) -> int | None:
 
 
 def _duration_bucket(window: dict[str, Any]) -> str | None:
-    seconds = _fixed_window_seconds(window)
+    seconds = fixed_window_seconds(window)
     if seconds == FIVE_HOUR_SECONDS:
         return "5h"
     if seconds == SEVEN_DAY_SECONDS:

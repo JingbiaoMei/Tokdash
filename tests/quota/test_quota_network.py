@@ -1521,6 +1521,56 @@ def test_codex_usage_nested_one_percent_is_not_scaled_to_full(monkeypatch, tmp_p
     assert primary.used_percent == 1.0
 
 
+def test_codex_usage_zero_percent_started_window_keeps_reset(monkeypatch, tmp_path):
+    """A window reading 0% keeps its reset once its timer has started.
+
+    The weekly window mirrors a live 2026-12-18 reading: 0% used, but
+    ``reset_after_seconds`` was a day short of the full week and counting down, so the
+    reset was real. The 5-hour window is idle (``reset_after_seconds`` equals the window),
+    so its reset is a placeholder and stays nulled. The countdown, not ``reset_at - now``,
+    decides: this machine's clock runs 10 minutes ahead here, which would otherwise make
+    the idle window's placeholder look like a started one.
+    """
+    codex_home = tmp_path / ".codex"
+    codex_home.mkdir()
+    token = _jwt({"exp": 4_000_000_000})
+    (codex_home / "auth.json").write_text(json.dumps({"tokens": {"access_token": token}}), encoding="utf-8")
+    monkeypatch.setenv("CODEX_HOME", str(codex_home))
+    server_now = 1_797_585_518
+    local_now = server_now + 600
+
+    def opener(req, timeout=15):
+        if req.full_url.endswith("/wham/usage"):
+            return FakeResponse(
+                {
+                    "plan_type": "plus",
+                    "rate_limit": {
+                        "primary_window": {
+                            "limit_window_seconds": 18000,
+                            "reset_after_seconds": 18000,
+                            "reset_at": server_now + 18000,
+                            "used_percent": 0,
+                        },
+                        "secondary_window": {
+                            "limit_window_seconds": 604800,
+                            "reset_after_seconds": 505678,
+                            "reset_at": server_now + 505678,
+                            "used_percent": 0,
+                        },
+                    },
+                }
+            )
+        return FakeResponse({"available_count": 0, "credits": []})
+
+    snapshots = codex.collect_codex_api_snapshots(opener=opener, now=local_now)
+    by_bucket = {snapshot.bucket: snapshot for snapshot in snapshots}
+
+    assert by_bucket["7d"].used_percent == 0.0
+    assert by_bucket["7d"].resets_at == server_now + 505678
+    assert by_bucket["5h"].used_percent == 0.0
+    assert by_bucket["5h"].resets_at is None
+
+
 def test_antigravity_models_frozen_fixture_parses(monkeypatch, tmp_path):
     assist = _load_quota_fixture("antigravity_loadcodeassist.json")
     models = _load_quota_fixture("antigravity_models.json")

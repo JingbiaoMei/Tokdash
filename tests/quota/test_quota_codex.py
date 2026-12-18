@@ -117,14 +117,14 @@ def test_collect_codex_session_rate_limits_downsamples_one_snapshot_per_bucket_h
 
 
 def test_idle_window_nulls_phantom_resets_at(tmp_path):
-    """A used_percent == 0 window's resets_at is a phantom captured_at + window_length
-    reset for a rolling-window timer that hasn't actually started -- it must be nulled
-    so the UI shows "reset --", mirroring how Claude already treats its idle/null
-    buckets. A window with used_percent > 0 must keep its real resets_at unchanged."""
-    _write_jsonl(
-        tmp_path / "sessions" / "rollout-idle.jsonl",
-        [_token_count("2026-07-01T12:01:00Z", 0.0, 40.0)],
-    )
+    """An idle window (0% used, timer not started) reports a placeholder reset a full
+    window length after the reading -- it must be nulled so the UI shows "reset --",
+    mirroring how Claude already treats its idle/null buckets. Real session logs stamp
+    that placeholder up to ~40 s short of the full window. A window with
+    used_percent > 0 must keep its real resets_at unchanged."""
+    row = _token_count("2026-07-01T12:01:00Z", 0.0, 40.0)
+    row["payload"]["rate_limits"]["primary"]["resets_at"] = "2026-07-01T17:00:20Z"
+    _write_jsonl(tmp_path / "sessions" / "rollout-idle.jsonl", [row])
 
     snapshots = collect_codex_session_snapshots(tmp_path / "sessions")
     by_bucket = {s.bucket: s for s in snapshots}
@@ -133,6 +133,37 @@ def test_idle_window_nulls_phantom_resets_at(tmp_path):
     assert by_bucket["5h"].resets_at is None
     assert by_bucket["7d"].used_percent == 40.0
     assert by_bucket["7d"].resets_at == 1783467600
+
+
+def test_started_window_at_zero_percent_keeps_resets_at(tmp_path):
+    """used_percent is a whole number, so a window whose timer has started can still read
+    0 after a little usage. Its reset is fixed and real -- here 59 minutes into a 5-hour
+    window -- and must be kept, or the card shows "100% left" with no reset time."""
+    _write_jsonl(
+        tmp_path / "sessions" / "rollout-started.jsonl",
+        [_token_count("2026-07-01T12:01:00Z", 0.0, 0.0)],
+    )
+
+    snapshots = collect_codex_session_snapshots(tmp_path / "sessions")
+    by_bucket = {s.bucket: s for s in snapshots}
+
+    assert by_bucket["5h"].used_percent == 0.0
+    assert by_bucket["5h"].resets_at == 1782910800  # 2026-07-01T13:00:00Z
+    assert by_bucket["7d"].used_percent == 0.0
+    assert by_bucket["7d"].resets_at == 1783467600
+
+
+def test_zero_percent_window_without_length_keeps_nulling_resets_at(tmp_path):
+    """Without a window length a placeholder reset cannot be told from a real one, so a
+    0% window keeps the old behaviour and shows no reset."""
+    row = _token_count("2026-07-01T12:01:00Z", 0.0, 40.0)
+    del row["payload"]["rate_limits"]["primary"]["window_minutes"]
+    _write_jsonl(tmp_path / "sessions" / "rollout-nolength.jsonl", [row])
+
+    snapshots = collect_codex_session_snapshots(tmp_path / "sessions")
+    by_bucket = {s.bucket: s for s in snapshots}
+
+    assert by_bucket["5h"].resets_at is None
 
 
 def test_collect_codex_session_rate_limits_keeps_info_fallback(tmp_path):

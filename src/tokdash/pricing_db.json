@@ -1798,7 +1798,7 @@
       "provider": "deepseek",
       "input": 0.3,
       "output": 1.2,
-      "cache_read": 0.009,
+      "cache_read": 0.006,
       "cache_write": 0.3,
       "unit": "per_million_tokens",
       "source": "openrouter.ai/deepseek/deepseek-v4.1-flash-1214",

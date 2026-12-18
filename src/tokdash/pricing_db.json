@@ -1,6 +1,6 @@
 {
-  "version": "2.0.51",
-  "lastUpdated": "2026-12-12T03:59:39Z",
+  "version": "2.0.52",
+  "lastUpdated": "2026-12-18T04:57:33Z",
   "note": "Comprehensive pricing database with all Moonshot, MiniMax, GLM, and OpenAI models from OpenRouter. Cache pricing estimated at 10% of input for cache_read, 100% of input for cache_write.",
   "aliases": {
     "Qwen/Qwen3.8-Flash-Next": "qwen3.8-flash",
@@ -1794,6 +1794,25 @@
       "unit": "per_million_tokens",
       "source": "openrouter.ai/deepseek/deepseek-v4.1-flash-1017:tee"
     },
+    "deepseek-v4.1-flash-1214": {
+      "provider": "deepseek",
+      "input": 0.3,
+      "output": 1.2,
+      "cache_read": 0.009,
+      "cache_write": 0.3,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/deepseek/deepseek-v4.1-flash-1214",
+      "note": "Official price used (https://api-docs.deepseek.com/quick_start/pricing/)"
+    },
+    "deepseek-v4.1-flash-1214:tee": {
+      "provider": "deepseek",
+      "input": 0.6,
+      "output": 1.45,
+      "cache_read": 0.01,
+      "cache_write": 0.6,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/deepseek/deepseek-v4.1-flash-1214:tee"
+    },
     "_comment_google": "=== Google Gemini Models ===",
     "gemini-2.5-flash": {
       "provider": "google",
@@ -3276,6 +3295,24 @@
       "unit": "per_million_tokens",
       "source": "openrouter.ai/mistralai/pixtral-large-2502"
     },
+    "mistral-5-flash": {
+      "provider": "mistral",
+      "input": 0.084,
+      "output": 0.24,
+      "cache_read": 0.01,
+      "cache_write": 0.084,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/mistralai/mistral-5-flash"
+    },
+    "mistral-5-nano": {
+      "provider": "mistral",
+      "input": 0.042,
+      "output": 0.12,
+      "cache_read": 0.005,
+      "cache_write": 0.042,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/mistralai/mistral-5-nano"
+    },
     "_comment_cohere": "=== Cohere Models ===",
     "command-a": {
       "provider": "cohere",
@@ -3768,6 +3805,15 @@
       "cache_write": 0.125,
       "unit": "per_million_tokens",
       "source": "openrouter.ai/meta/muse-ember"
+    },
+    "muse-ember-1.1": {
+      "provider": "meta",
+      "input": 0.07,
+      "output": 0.35,
+      "cache_read": 0.002,
+      "cache_write": 0.07,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/meta/muse-ember-1.1"
     },
     "_comment_nvidia": "=== NVIDIA Models ===",
     "nemotron-3-nano-30b-a3b": {

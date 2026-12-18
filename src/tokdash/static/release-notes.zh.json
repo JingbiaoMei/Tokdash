@@ -3,6 +3,14 @@
   "source": "release-notes.json",
   "comment": "简体中文更新日志。项与 release-notes.json 按下标一一对齐；未翻译的版本回落英文。",
   "releases": {
+    "2.8.2": {
+      "added": [
+        "定价数据库升级到 2.0.52，新增 deepseek-v4.1-flash-1214，按 DeepSeek 官方价格计费：每百万 token 输入 0.30 美元、输出 1.20 美元，与 deepseek-v4.1-flash 相同。同时新增 deepseek-v4.1-flash-1214:tee、mistral-5-flash、mistral-5-nano 和 muse-ember-1.1。既有模型的价格保持不变。"
+      ],
+      "fixed": [
+        "Codex 配额卡片现在会显示已开始计时、但用量仍显示为 0% 的窗口的重置时间。此前，只用了一点额度的窗口会显示剩余 100%，且没有重置时间。"
+      ]
+    },
     "2.8.1": {
       "added": [
         "定价数据库升级到 2.0.51，新增 OpenAI 于 12 月 11 日发布的 gpt-6.3-astra，价格为每百万 token 输入 8 美元、输出 40 美元，与 gpt-6.2-astra 相同；此前它的用量按 0 美元计算。同时新增 ergo-1.0:tee、gemini-nano-banana-3、gemma-4-31b-it:tee、qwen3.5-27b:tee、qwen3.6-27b:tee 和 qwen3.8-27b:tee。既有模型的价格保持不变。"

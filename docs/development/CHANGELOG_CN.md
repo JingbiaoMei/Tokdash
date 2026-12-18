@@ -7,6 +7,18 @@
   [CHANGELOG.md](https://github.com/JingbiaoMei/Tokdash/blob/main/docs/development/CHANGELOG.md)，本页面在每节末尾附上对应的 PR。
 - 未收录的版本表示尚未翻译，应用内同样回落英文。
 
+## 2.8.2 - 2026-12-18
+
+### 新增
+
+- 定价数据库升级到 2.0.52，新增 deepseek-v4.1-flash-1214，按 DeepSeek 官方价格计费：每百万 token 输入 0.30 美元、输出 1.20 美元，与 deepseek-v4.1-flash 相同。同时新增 deepseek-v4.1-flash-1214:tee、mistral-5-flash、mistral-5-nano 和 muse-ember-1.1。既有模型的价格保持不变。
+
+### 修复
+
+- Codex 配额卡片现在会显示已开始计时、但用量仍显示为 0% 的窗口的重置时间。此前，只用了一点额度的窗口会显示剩余 100%，且没有重置时间。
+
+相关 PR：#335、#337
+
 ## 2.8.1 - 2026-12-12
 
 ### 新增

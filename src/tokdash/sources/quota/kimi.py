@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import json
+import math
 import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -223,6 +224,38 @@ def _snapshots_from_payload(payload: dict[str, Any], captured_at: int) -> list[Q
         and (float(snapshot.used_percent or 0), snapshot.resets_at) not in seen_window
     ):
         out.append(snapshot)
+
+    usages = payload.get("usages")
+    if not isinstance(usages, dict):
+        return out
+    for key, bucket, label in (
+        ("limit_5h", "5h", "5-hour window"),
+        ("limit_month_total", "monthly", "Monthly"),
+        ("limit_month_code", "monthly_code", "Monthly (code)"),
+    ):
+        detail = usages.get(key)
+        if not isinstance(detail, dict) or isinstance(detail.get("used_ratio"), bool):
+            continue
+        ratio = _number(detail.get("used_ratio"))
+        if ratio is None or not math.isfinite(ratio) or ratio < 0:
+            continue
+        reset = _parse_time(detail.get("reset_time"))
+        # The same five-hour window can appear in limits with a rounded count.
+        # Prefer the ratio but keep the original reset if the ratio omits it.
+        for index, previous in enumerate(out):
+            if previous.bucket != bucket:
+                continue
+            if reset is not None and previous.resets_at not in (None, reset):
+                continue
+            if reset is None:
+                reset = previous.resets_at
+            break
+        else:
+            index = len(out)
+        out[index:index + 1] = [QuotaSnapshot(
+            "kimi", "default", bucket, label, round(min(1.0, ratio) * 100, 4), reset, plan,
+            captured_at, "kimi_api", "ok", {"detail": detail},
+        )]
     return out
 
 

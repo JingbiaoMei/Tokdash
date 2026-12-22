@@ -467,6 +467,65 @@ def test_kimi_api_key_collects_membership_windows(monkeypatch, tmp_path):
     assert all(s.plan == "Allegro" and s.source == "kimi_api" for s in snapshots)
 
 
+def test_kimi_monthly_usages_and_precise_five_hour_ratio():
+    snapshots = kimi._snapshots_from_payload(
+        {
+            "limits": [{
+                "window": {"duration": 300, "timeUnit": "TIME_UNIT_MINUTE"},
+                "detail": {"limit": "100", "used": "9", "resetTime": "2026-12-18T12:51:16.525672Z"},
+            }],
+            "usages": {
+                "limit_5h": {"used_ratio": 0.0892, "reset_time": "2026-12-18T12:51:16Z"},
+                "limit_month_total": {"used_ratio": 0.4811, "reset_time": "2027-01-12T00:00:00Z"},
+                "limit_month_code": {"used_ratio": 0.3729, "reset_time": "2027-01-12T00:00:00Z"},
+            },
+            "user": {"membership": None},
+        },
+        captured_at=1_797_590_000,
+    )
+    assert [(s.bucket, s.used_percent, s.resets_at) for s in snapshots] == [
+        ("5h", 8.92, 1_797_598_276),
+        ("monthly", 48.11, 1_799_712_000),
+        ("monthly_code", 37.29, 1_799_712_000),
+    ]
+    assert all(s.plan is None for s in snapshots)
+
+
+def test_kimi_usages_only_keeps_distinct_zero_balances():
+    snapshots = kimi._snapshots_from_payload(
+        {"usages": {key: {"used_ratio": 0} for key in ("limit_5h", "limit_month_total", "limit_month_code")}},
+        captured_at=1,
+    )
+    assert [(s.bucket, s.used_percent) for s in snapshots] == [("5h", 0), ("monthly", 0), ("monthly_code", 0)]
+
+
+def test_kimi_ratio_without_reset_keeps_limit_reset():
+    snapshots = kimi._snapshots_from_payload(
+        {
+            "limits": [{"duration": 18000, "limit": 100, "used": 9, "resetTime": 1_797_598_276}],
+            "usages": {"limit_5h": {"used_ratio": 0.0892}},
+        },
+        captured_at=1,
+    )
+    assert [(s.bucket, s.used_percent, s.resets_at) for s in snapshots] == [("5h", 8.92, 1_797_598_276)]
+
+
+def test_kimi_invalid_ratios_preserve_legacy_windows():
+    snapshots = kimi._snapshots_from_payload(
+        {
+            "limits": [{"duration": 18000, "limit": 100, "used": 9}],
+            "usage": {"limit": 100, "used": 40},
+            "usages": {
+                "limit_5h": {"used_ratio": "NaN"},
+                "limit_month_total": None,
+                "limit_month_code": {"used_ratio": False},
+            },
+        },
+        captured_at=1,
+    )
+    assert [(s.bucket, s.used_percent) for s in snapshots] == [("5h", 9), ("plan", 40)]
+
+
 def test_kimi_distinct_top_level_usage_surfaces_as_weekly(monkeypatch, tmp_path):
     # First live reset observation in the saved seven-day sequence; the next captured
     # top-level reset was 2026-07-30T16:45:50Z.

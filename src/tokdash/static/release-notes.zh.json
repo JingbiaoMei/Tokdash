@@ -3,6 +3,18 @@
   "source": "release-notes.json",
   "comment": "简体中文更新日志。项与 release-notes.json 按下标一一对齐；未翻译的版本回落英文。",
   "releases": {
+    "2.8.3": {
+      "added": [
+        "从概览或报告打开「2026 年度回顾」，看看哪天最忙、哪些编程工具经常一起用，以及你的编程风格。支持六种语言，可在手机和电脑上回放。单张分享卡、五张套图和竖屏视频都在本机生成，工具名、模型名、项目数和费用由你选择是否展示。",
+        "定价数据库升级到 2.0.53，新增 claude-opus-5.6、claude-sonnet-5.6、gemini-helium、glm-5.3:tee、gpt-6.2-cyber、kimi-k3.1-pro:tee、kimi-k3:tee 和 muse-glimmer-1.5 的 OpenRouter 价格。既有价格保持不变。"
+      ],
+      "changed": [
+        "年度回顾的分享卡预览更大了，卡片和封面现在用同一个菜单选择。只有数据和隐私设置允许时才会显示「意外发现」封面。预览其他卡片时，套图和视频会保留你选定的封面。已移除分享文案编辑框和复制按钮。"
+      ],
+      "fixed": [
+        "修复了 Kimi 月度总额度和月度编程额度缺失的问题。五小时窗口优先采用更精确的用量比例，并保留重置时间。"
+      ]
+    },
     "2.8.2": {
       "added": [
         "定价数据库升级到 2.0.52，新增 deepseek-v4.1-flash-1214，按 DeepSeek 官方价格计费：每百万 token 输入 0.30 美元、输出 1.20 美元，与 deepseek-v4.1-flash 相同。同时新增 deepseek-v4.1-flash-1214:tee、mistral-5-flash、mistral-5-nano 和 muse-ember-1.1。既有模型的价格保持不变。"

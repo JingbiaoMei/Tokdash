@@ -27,35 +27,20 @@ function details(){
  if(enabled('Cost')&&data.costs.some(Boolean))values.push('≈ '+usd(data.costs.reduce((a,b)=>a+b))+' USD');
  return values;
 }
-function cover(d){
+function discovery(d){
  const {peak,median}=d.records;
- const ratio=(peak.tokens/median).toLocaleString(lang,{maximumFractionDigits:1});
- const name=t(d.profile);
- const outside=pct(1-(d.totals.get('codex')||0)/d.total);
- if($('angle').value==='surprise'){
-   const peakStory=d.calendar.size>=3&&peak.tokens/median>=1.1;
-   if(enabled('tools')&&d.totals.has('codex')&&d.tools.length>1&&(!peakStory||$('format').value!=='red')){
-     return [outside,t('beyond'),t('myOutside',outside),'outside'];
-   }
-   if(peakStory){
-     return [ratio+'×',t('peakLine'),t('peakFact',dayName(peak.day),ratio),'daily'];
-   }
+ const peakStory=d.calendar.size>=3&&peak.tokens/median>=1.1;
+ if(enabled('tools')&&d.totals.has('codex')&&d.tools.length>1&&(!peakStory||$('format').value!=='red')){
+   return [pct(1-d.totals.get('codex')/d.total),t('beyond'),'outside'];
  }
- return [name,t('myTotal',compact(d.total),d.calendar.size),t('hook')+' · '+name,'style'];
+ if(peakStory){
+   const ratio=(peak.tokens/median).toLocaleString(lang,{maximumFractionDigits:1});
+   return [ratio+'×',t('peakLine'),'daily'];
+ }
+ return null;
 }
 function publicBadges(d){
  return d.awards.filter(a=>a.earned&&(a.key!=='anchor'||enabled('Projects'))).reverse().slice(0,3);
-}
-function caption(){
- const d=data;
- const intro=d.fixture?'['+t('sample')+'] ':'';
- const extra=details().filter(item=>!item.endsWith('· Codex')||$('angle').value!=='surprise'||d.tools.length===1).join(' · ');
- const key=t('myMix',d.overlap,d.calendar.size);
- const identity=$('page').value==='Identity';
- const headline=identity?t('hook')+' · '+t(d.profile)+'\n'+publicBadges(d).map(a=>'✦ '+t(a.key)).join('  '):cover(d)[2];
- const fact=t('myTotal',compact(d.total),d.calendar.size);
- const red=$('format').value==='red';
- return intro+[headline,red?key:fact,red?fact:key,extra,t(identity?'compare':'question'),red&&lang==='zh'?'#AI编程 #年度总结 #Tokdash':'#Tokdash'].filter(Boolean).join(red?'\n\n':'\n');
 }
 function backdrop(w,h){
  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
@@ -82,7 +67,7 @@ function poster(canvas,back,page,phase=1){
  const colors=[accent,'#beafff',gold,'#75caff','#ff9fbf'];
  const progress=Math.min(1,phase*1.7);
  const {peak,median}=d.records;
- const named=enabled('tools'),story=cover(d)[3];
+ const named=enabled('tools'),isCover=page===frames[0];
  const days=d.calendar.size;
  const hour=d.hours.indexOf(Math.max(...d.hours));
  const clock=String(hour).padStart(2,'0')+':00';
@@ -265,12 +250,13 @@ function poster(canvas,back,page,phase=1){
  const y=wide?contentTop:contentTop+heroH+12;
  const w=wide?inner*.518:inner, h=contentBottom-y;
  const share=pct(d.overlap/days);
- let heading,sub,kicker,title,detail,metrics;
+ let heading,sub,kicker,title,detail,metrics,story;
  const dayStats=[days,'days'],totalStats=[compact(d.total),'tokens'],toolStats=[d.tools.length,'tools'];
  const streakStats=[d.streak,'streak'],mixStats=[d.overlap,'mix'];
  const peakStats=[month(d.peak),'peak'];
- if(page==='Style'){
-   [heading,sub]=cover(d);
+ if(isCover){
+   [heading,sub,story]=page==='surprise'?discovery(d):
+     [t(d.profile),t('myTotal',compact(d.total),days),'style'];
    if(story==='daily'){
      kicker=dayName(peak.day)+'   /   '+t('busiest');
      title=t('byDay');detail=compact(peak.tokens)+'  ↑';
@@ -298,7 +284,7 @@ function poster(canvas,back,page,phase=1){
    title=t('peakHour');detail=clock;
    metrics=[dayStats,toolStats,mixStats,streakStats];
  }
- const isName=page==='Style'&&story==='style';
+ const isName=story==='style';
  const heroWidth=leftWidth*(wide||isName?1:.70);
  const bigSize=wide?176:Math.min(186,heroH*.57);
  const start=contentTop+heroH*.094;
@@ -320,6 +306,7 @@ function poster(canvas,back,page,phase=1){
    portrait(c,d.profile,W-pad-size+12,wide?134:143+offset,size,phase===1?0:phase*3);
    write(t('Identity')+'   /   2026',pad,202+offset,31,accent,area,680);
    const name=t(d.profile);
+   heading=name;sub=proof;kicker=t('Identity');title='';detail='';
    const words=large&&name.includes(' ')?[name.split(' ')[0],name.slice(name.indexOf(' ')+1)]:[name];
    words.forEach((v,i)=>write(v,pad-4,offset+(words.length>1?300+i*104:317),wide?126:113,ink,area,'italic','left','Georgia,serif'));
    const base=large?565:402;
@@ -363,7 +350,7 @@ function poster(canvas,back,page,phase=1){
  write(title,chartX,titleY,wide?29:34,ink,chartW*.58,660);
  write(detail,chartX+chartW,titleY,wide?29:34,gold,chartW*.40,720,'right');
  const startY=titleY+Math.min(50,h*.10),chartH=y+h-startY-22;
- if(page==='Style'){
+ if(isCover){
    if(story==='outside')lineup(chartX,startY,chartW,chartH);
    else if(story==='daily')dailyChart(chartX,startY,chartW,chartH);
    else monthly(chartX,startY,chartW,chartH,true);
@@ -410,15 +397,30 @@ function poster(canvas,back,page,phase=1){
    glow(c,u,v,13,'#fffada');
  }
  c.restore();
+ if(canvas===$('preview')){
+   const summary=[d.fixture?t('sample'):'',kicker,heading,sub,title,detail,extra];
+   canvas.setAttribute('aria-label',summary.filter(Boolean).join(' · '));
+ }
 }
-const frames=['Style','Overlap','Lineup','Card','Identity'];
+// The first frame remembers the chosen cover when previewing another card.
+const frames=['surprise','Overlap','Lineup','Card','Identity'];
+function updateCards(){
+ const page=$('page'),current=page.value;
+ const covers=discovery(data)?['surprise','Style']:['Style'];
+ if(!covers.includes(frames[0]))frames[0]='Style';
+ const labels={Overlap:'Overlap',Lineup:'shareByTool',Card:'Rhythm',Identity:'Identity'};
+ page.replaceChildren(
+   ...covers.map(key=>new Option(t('hookChoice')+' · '+t(key),key)),
+   ...frames.slice(1).map(key=>new Option(t(labels[key]),key))
+ );
+ page.value=frames.includes(current)?current:frames[0];
+}
 function refresh(){
  const canvas=$('preview'),format=$('format').value;
  const [w,h]={red:[1080,1440],X:[1600,900],square:[1200,1200],wide:[1920,1080]}[format];
  canvas.width=w;canvas.height=h;
+ $('studio').style.setProperty('--aspect',w/h);
  poster(canvas,backdrop(w,h),$('page').value);
- $('caption').value=caption();
- $('preview').setAttribute('aria-label',caption());
  $('studioStatus').textContent='';
 }
 async function openStudio(){
@@ -428,7 +430,7 @@ async function openStudio(){
  try{
    await Promise.all([$('logo').decode(),prepareLogos()]);
    if(data!==snapshot||pending||document.querySelector('dialog[open]'))return;
-   refresh();$('studio').showModal();
+   updateCards();refresh();$('studio').showModal();
  }
  catch{$('notice').textContent=t('fail')}
 }
@@ -461,6 +463,8 @@ function archive(files){
 }
 async function pack(){
  const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1440;
+ // Detached export canvases need the preview's language for CJK glyph selection.
+ canvas.lang=lang;
  const back=backdrop(1080,1440),files=[];
  for(const page of frames){
    poster(canvas,back,page);
@@ -470,8 +474,9 @@ async function pack(){
 }
 async function movie(){
  const canvas=document.createElement('canvas');canvas.width=720;canvas.height=1280;
+ canvas.lang=lang;
  const back=backdrop(720,1280);
- poster(canvas,back,'Style',0);
+ poster(canvas,back,frames[0],0);
  const stream=canvas.captureStream(25);
  const withAudio=audio&&audio.state==='running';
  const types=withAudio?['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/webm;codecs=vp9,opus']:
@@ -512,10 +517,13 @@ async function movie(){
 function connectSharing(){
  $('share').onclick=openStudio;
  const studio=$('studio');
- for(const id of ['format','skin','page','private','angle'])$(id).onchange=refresh;
- $('copyText').onclick=async()=>{
-   try{await navigator.clipboard.writeText($('caption').value);$('studioStatus').textContent=t('copied')}
-   catch{$('caption').focus();$('caption').select()}
+ $('skin').onchange=refresh;
+ $('private').onchange=()=>{updateCards();refresh()};
+ $('format').onchange=refresh;
+ $('page').onchange=()=>{
+   const page=$('page').value;
+   if(page==='surprise'||page==='Style')frames[0]=page;
+   refresh();
  };
  for(const [id,action] of Object.entries({movie,zip:pack,png:async()=>download(await png($('preview')),filename()+'-'+$('page').value+'.png')})){
    $(id).onclick=async()=>{

@@ -145,12 +145,19 @@ dialog::backdrop{background:#030818cc;backdrop-filter:blur(8px)}
 dialog h2{margin:0;font:32px Georgia,serif}
 dialog p{font-size:14px;max-width:none;color:#bcd3ec;margin:12px 0}
 dialog .row{flex-wrap:wrap;margin-bottom:12px}
-#studio{width:min(96vw,1000px)}
-.studioGrid{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:center}
-#preview{max-width:100%;max-height:68vh;display:block;margin:auto;border-radius:12px;box-shadow:0 12px 32px #0005}
+#studio{--preview-height:calc(96dvh - 100px);width:min(96vw,calc(var(--preview-height) * var(--aspect) + 458px),1240px);max-height:96dvh;padding:18px 22px}
+.studioGrid{display:grid;grid-template-columns:minmax(0,1fr) clamp(310px,32vw,384px);gap:28px;align-items:center}
+#preview{max-width:100%;max-height:var(--preview-height);display:block;margin:auto;border-radius:12px;box-shadow:0 12px 32px #0005}
+.shareOptions,.exports,#private{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.shareOptions label,#private legend{color:var(--muted);font-size:14px}
+.shareOptions select{display:block;width:100%;margin-top:5px;border-radius:12px}
+.shareOptions label:first-child,#png{grid-column:1/-1;justify-content:center}
+#private{min-width:0;margin:20px 0;padding:0;border:0}
+#private legend{padding:0 0 10px}
+#private label{display:flex;gap:6px;align-items:center;font-size:14px}
+#private input{width:16px;height:16px;margin:0}
+#studio p{margin-bottom:0;font-size:13px;text-align:center}
 .flex{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin:10px 0}
-textarea{width:100%;padding:12px;color:#e5f1ff;background:#041022;border:1px solid var(--line);border-radius:12px;resize:vertical;font:15px/1.5 system-ui}
-fieldset{border:0;margin:16px 0;padding:0}fieldset label{display:inline-flex;gap:6px;align-items:center;margin-right:12px;font-size:14px}
 input{accent-color:var(--mint)}
 dialog .primary{padding:10px 16px;margin:0}
 #orbit{width:100%;height:auto;max-height:43vh;overflow:visible}
@@ -180,7 +187,13 @@ body[data-scene=Card] .planet{animation:gather 1.4s both}
  .brand{font-size:16px}.actions{gap:4px}.switch button{padding:6px 9px}
  header .circle{width:34px;height:34px}header{justify-content:center;padding:16px 0}
  .brand img{width:28px}.actions select{padding:7px 5px;width:66px;font-size:12px}
- .studioGrid{grid-template-columns:1fr;gap:12px}#preview{max-height:31vh}
+ #studio{--preview-height:clamp(38dvh,96dvh - 438px,47dvh);width:min(96vw,530px);padding:12px 14px}
+ .studioGrid{grid-template-columns:minmax(0,1fr);gap:12px}
+ .shareOptions,.exports,#private{gap:8px}
+ #studio .row{margin-bottom:8px}
+ #studio p{margin-top:6px}
+ #private{margin:12px 0}
+ #studio select,.exports button{padding:8px;font-size:13px}
  dialog{padding:16px}dialog h2{font-size:23px}
  .race{height:calc(var(--rows) * 41px)}#orbit{max-height:27vh}
  .months{gap:4px}.months div{padding:4px;font-size:12px}
@@ -277,11 +290,14 @@ dialog input[type=text]{min-width:0;width:48%;font:inherit;border:1px solid var(
 <div class="flex"><button data-t="saveLetter" id="saveLetter"></button></div></dialog>
 <dialog id="studio">
 <div class="row"><h2 data-t="share"></h2><button data-close data-label="close">×</button></div>
-<div class="studioGrid"><div><canvas id="preview"></canvas></div>
-<div><div class="flex"><select id="angle" data-label="hookChoice"></select><select id="format" data-label="share"></select><select id="page" data-label="Card"></select><select id="skin" data-label="theme"></select></div>
+<div class="studioGrid"><div><canvas id="preview" role="img"></canvas></div>
+<div><div class="shareOptions">
+<label><span data-t="cardChoice"></span><select id="page"></select></label>
+<label><span data-t="formatChoice"></span><select id="format"></select></label>
+<label><span data-t="theme"></span><select id="skin"></select></label>
+</div>
 <fieldset id="private"><legend data-t="privacy"></legend></fieldset>
-<textarea rows="4" id="caption" data-label="copy"></textarea>
-<div class="flex"><button id="png" class="primary" data-t="save"></button><button id="zip" data-t="pack"></button><button id="movie" data-t="video"></button><button id="copyText" data-t="copy"></button></div>
+<div class="exports"><button id="png" class="primary" data-t="save"></button><button id="zip" data-t="pack"></button><button id="movie" data-t="video"></button></div>
 <div id="studioStatus" role="status"></div><p data-t="private"></p></div></div></dialog>
 <script src="js/recap-data.js"></script>
 <script src="js/recap-i18n.js"></script>
@@ -783,9 +799,10 @@ function translate(){
    el.title=t(el.dataset.label);el.setAttribute('aria-label',el.title);
  });
  for(const key of ['theme','skin'])options(key,['aurora','ember','iris']);
- options('angle',['surprise','Style']);
  options('format',['red','X','square','wide']);
- options('page',frames);
+ for(const option of $('format').options){
+   option.textContent+=' · '+({red:'3:4',X:'16:9',square:'1:1',wide:'16:9'}[option.value]);
+ }
  $('private').querySelectorAll('label').forEach(l=>l.remove());
  for(const key of ['tools','Models','Projects','Cost']){
    const label=document.createElement('label'),check=document.createElement('input');
@@ -793,6 +810,7 @@ function translate(){
    check.checked=data===demo&&key==='tools';
    label.append(check,t(key));$('private').append(label);
  }
+ updateCards();
 }
 $('locale').onchange=()=>{pause();lang=$('locale').value;translate();buildNav();render()};
 $('theme').onchange=()=>{document.body.dataset.theme=$('theme').value;$('skin').value=$('theme').value;resize()};

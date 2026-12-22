@@ -126,7 +126,7 @@ def test_named_insights_include_full_final_day(monkeypatch, tmp_path, period):
 
     client = TestClient(api.app)
     try:
-        params = {"facets": "daily,tools", "refresh": "true"}
+        params = {"facets": "daily,tools,tool_days,replay", "refresh": "true"}
         named = client.get("/api/insights", params={**params, "period": period})
         window = compute.resolve_period(period)
         explicit = client.get(
@@ -144,7 +144,10 @@ def test_named_insights_include_full_final_day(monkeypatch, tmp_path, period):
     assert actual["range"]["to"] == expected["range"]["to"] == day.isoformat()
     assert expected["totals"]["tokens"] == 10
     assert expected["totals"]["entries"] == 2
-    for key in ("totals", "daily", "tools"):
+    assert actual["tool_days"] == [{"date": day.isoformat(), "tokens_by_tool": {"codex": 10}}]
+    assert sum(r[4] for r in actual["replay"]) == sum(r[7] for r in actual["replay"]) == 10
+    assert all(r[6] == 0 and len(r) == 9 for r in actual["replay"])
+    for key in ("totals", "daily", "tools", "tool_days"):
         assert actual[key] == expected[key]
 
 
@@ -398,6 +401,81 @@ def test_a_short_custom_window_always_finds_a_day_to_put_the_tokens_on(days: int
         streaks = payload["streaks"]
         assert 1 <= streaks["active_days"] <= days
         assert streaks["longest_streak"] <= streaks["active_days"]
+
+
+def test_tool_days_preserve_overlap_without_counting_a_tool_twice():
+    assert "replay" not in insights.parse_facets(None)
+    assert "tool_days" not in insights.parse_facets(None)
+    rows = [
+        {"day": "2026-03-02", "source": "codex", "tokens": 7},
+        {"day": "2026-03-01", "source": "claude", "tokens": 6},
+        {"day": "2026-03-02", "source": "claude", "tokens": 2},
+        {"day": "2026-03-02", "source": "codex", "tokens": 4},
+    ]
+    assert insights._fold_tool_days(rows) == [
+        {"date": "2026-03-01", "tokens_by_tool": {"claude": 6}},
+        {"date": "2026-03-02", "tokens_by_tool": {"claude": 2, "codex": 11}},
+    ]
+
+
+def test_fixture_tool_days_reconcile_with_daily_and_total(fixture_payload):
+    assert sum(row[4] for row in fixture_payload["replay"]) == fixture_payload["totals"]["tokens"]
+    entries = fixture_payload["replay_entries"]
+    assert all(len(row) == 11 and row[8] == 1 and len(row[9]) == 32 for row in entries)
+    assert len({row[9] for row in entries}) == len(entries)
+    assert any(row[10] > 0 for row in entries)
+    assert sum(row[4] for row in entries) == fixture_payload["totals"]["tokens"]
+    days = fixture_payload["tool_days"]
+    assert [(d["date"], sum(d["tokens_by_tool"].values())) for d in days] == [
+        (d["date"], d["tokens"]) for d in fixture_payload["daily"]
+    ]
+    assert sum(sum(d["tokens_by_tool"].values()) for d in days) == fixture_payload["totals"]["tokens"]
+
+
+def test_replay_entries_hide_identity_and_keep_partial_mirrors_matchable(tmp_path, monkeypatch):
+    store = UsageEntryStore(tmp_path / "replay.sqlite3")
+    rows = [
+        {
+            "source": "codex",
+            "model": "model",
+            "provider": "provider",
+            "timestamp": 1780000000000,
+            "input": 10,
+            "cost": 0.1,
+            "file_path": "/private/chat",
+            "entry_id": f"private-id-{i}",
+        }
+        for i in range(2)
+    ]
+    store.sync_files("codex", [("/private/chat", 1, 1)], parse_file_entries=lambda _: rows)
+    monkeypatch.setattr(store, "session_project_map", lambda: {"/private/chat": "private-project"})
+    stored = store.replay_rows(since=None, until=None, projects=True)
+    records = insights._fold_replay(stored, per_entry=True)
+    assert len(records) == 2
+    assert all(len(r) == 11 and len(r[9]) == 32 and r[10] == 1 for r in records)
+    assert records[0][9] != records[1][9]
+    assert "private" not in str(records)
+    assert insights._replay_identity({**stored[0], "cost": 42}) == records[0][9]
+    assert "replay_entries" not in insights.DEFAULT_FACETS
+
+
+def test_replay_counts_each_project_date_once_and_hides_names():
+    class Store:
+        def session_project_map(self):
+            return {"a": "private", "b": "private"}
+
+        def project_usage_rows(self, *, since, until, by_day):
+            assert by_day
+            return [
+                {"file_path": "a", "tokens": 1, "day": "2026-12-01"},
+                {"file_path": "b", "tokens": 2, "day": "2026-12-01"},
+                {"file_path": "a", "tokens": 3, "day": "2026-12-03"},
+            ]
+
+    p = insights._fold_projects(Store(), since=None, until=None, include_names=False, by_day=True)
+    assert p["projects"][0]["active_days"] == 2
+    assert p["projects"][0]["tokens"] == 6
+    assert "private" not in str(p)
 
 
 def test_fixture_daily_facet_is_ordered_and_intensity_ranked(fixture_payload):

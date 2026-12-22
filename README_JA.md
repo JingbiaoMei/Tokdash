@@ -10,6 +10,10 @@
   <b>AI コーディングツール向けのローカル トークン・コスト ダッシュボード</b>
 </p>
 
+> [!TIP]
+> **新機能 · 2026 年の振り返り**
+> よく併用した開発ツールや最も忙しかった日、自分の開発スタイルを確認できます。「概要」または「レポート」から「2026 年の振り返り」を開いてください。[スマホやパソコンでサンプルを見る](https://tokdash.github.io/demo/?recap=2026)
+
 <p align="center">
   <a href="https://opencode.ai/" title="OpenCode"><img src="https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/docs/assets/agents/pills/opencode.png" alt="OpenCode" height="34"></a>
   <a href="https://openai.com/codex/" title="Codex"><img src="https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/docs/assets/agents/pills/codex.png" alt="Codex" height="34"></a>

@@ -10,6 +10,10 @@
   <b>AI 코딩 도구를 위한 로컬 토큰·비용 대시보드</b>
 </p>
 
+> [!TIP]
+> **새 소식 · 2026년 돌아보기**
+> 자주 함께 사용한 코딩 도구와 가장 바빴던 날, 나만의 코딩 스타일을 확인하세요. ‘개요’ 또는 ‘리포트’에서 ‘2026년 돌아보기’를 선택하세요. [휴대폰과 데스크톱에서 예시 보기](https://tokdash.github.io/demo/?recap=2026)
+
 <p align="center">
   <a href="https://opencode.ai/" title="OpenCode"><img src="https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/docs/assets/agents/pills/opencode.png" alt="OpenCode" height="34"></a>
   <a href="https://openai.com/codex/" title="Codex"><img src="https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/docs/assets/agents/pills/codex.png" alt="Codex" height="34"></a>

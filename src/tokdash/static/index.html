@@ -3163,6 +3163,8 @@
 </head>
 
 <body class="flex min-h-screen font-sans selection:bg-indigo-500 selection:text-white transition-colors duration-200 relative">
+  <dialog id="yearRecapPlayer" aria-labelledby="yearRecapLink"
+          style="background:#071022;width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;border:0"></dialog>
   <!-- Library failure banner. The live region exists in the markup from the start
        (content inserted into a region that already exists is what screen
        readers announce), and it is filled with t() at DOMContentLoaded, when
@@ -3784,6 +3786,9 @@
             <span data-i18n="viewFullProfile">View full profile</span>
             <span aria-hidden="true">→</span>
           </button>
+          <a id="overviewRecapLink" class="btn btn-ghost" target="_blank" rel="noopener" style="align-self:flex-start;margin-top:8px;gap:6px">
+            <span aria-hidden="true">✦</span><span data-i18n="yearRecap">2026 Recap</span>
+          </a>
         </div>
         <div class="overview-profile-main">
           <div id="overviewProfileLoading" class="overview-profile-state overview-profile-loading" aria-live="polite">
@@ -5797,6 +5802,43 @@
             </div>
           </div>
           <div class="usage-report-controls">
+            <a class="btn btn-ghost" id="yearRecapLink" target="_blank" rel="noopener" data-i18n="yearRecap">2026 Recap</a>
+            <script>
+              const recapPage = window.tokdashPath('/static/recap.html');
+              function openRecap(localOnly = false) {
+                const player = document.getElementById('yearRecapPlayer');
+                if (player.open) return;
+                const frame = document.createElement('iframe');
+                frame.style.cssText = 'border:0;width:100%;height:100%;display:block';
+                frame.title = document.getElementById('yearRecapLink').textContent;
+                const servers = localOnly ? [localHost()] : selectedServers();
+                frame.src = recapPage + '?lang=' + encodeURIComponent(currentLang);
+                frame.addEventListener('load', () => {
+                  frame.contentWindow.attachDashboard?.(servers.length, async path => {
+                    if (!path.startsWith('/api/insights?')) throw Error();
+                    return Promise.all(servers.map(server => fetchJsonWithRetry(server, path)));
+                  }, () => player.close(), localOnly);
+                }, {once:true});
+                player.replaceChildren(frame);
+                player.addEventListener('close', () => frame.remove(), {once:true});
+                player.showModal();
+              }
+              for (const id of ['overviewRecapLink', 'yearRecapLink']) {
+                const link = document.getElementById(id);
+                link.href = recapPage;
+                link.addEventListener('click', event => {
+                  if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+                  event.preventDefault();
+                  openRecap();
+                });
+              }
+              // A link from a companion can target the serving machine without
+              // modifying the dashboard's saved multi-server selection.
+              document.addEventListener('DOMContentLoaded', () => {
+                const query = new URLSearchParams(location.search);
+                if (query.get('recap') === '2026') openRecap(query.get('source') === 'local');
+              }, {once:true});
+            </script>
             <label id="usageReportServerWrap" hidden>
               <span data-i18n="usageReportServerLabel">Server</span>
               <select id="usageReportServer" class="ui-input compact-control"></select>
@@ -8426,6 +8468,7 @@
         usageReportPeriodWeek: 'Week',
         usageReportPeriodMonth: 'Month',
         usageReportPeriodYear: 'Year',
+        yearRecap: '2026 Recap',
         usageReportChipThisWeek: 'This week',
         usageReportChipLastWeek: 'Last week',
         usageReportChipWeeksAgo: '{n} weeks ago',
@@ -9258,6 +9301,7 @@
         usageReportPeriodWeek: '周',
         usageReportPeriodMonth: '月',
         usageReportPeriodYear: '年',
+        yearRecap: '2026 年度回顾',
         usageReportChipThisWeek: '本周',
         usageReportChipLastWeek: '上周',
         usageReportChipWeeksAgo: '{n} 周前',
@@ -10091,6 +10135,7 @@
         usageReportPeriodWeek: '週',
         usageReportPeriodMonth: '月',
         usageReportPeriodYear: '年',
+        yearRecap: '2026 年の振り返り',
         usageReportChipThisWeek: '今週',
         usageReportChipLastWeek: '先週',
         usageReportChipWeeksAgo: '{n} 週間前',
@@ -10924,6 +10969,7 @@
         usageReportPeriodWeek: '주',
         usageReportPeriodMonth: '월',
         usageReportPeriodYear: '년',
+        yearRecap: '2026년 돌아보기',
         usageReportChipThisWeek: '이번 주',
         usageReportChipLastWeek: '지난주',
         usageReportChipWeeksAgo: '{n}주 전',
@@ -11757,6 +11803,7 @@
         usageReportPeriodWeek: 'Semana',
         usageReportPeriodMonth: 'Mes',
         usageReportPeriodYear: 'Año',
+        yearRecap: 'Resumen de 2026',
         usageReportChipThisWeek: 'Esta semana',
         usageReportChipLastWeek: 'La semana pasada',
         usageReportChipWeeksAgo: 'Hace {n} semanas',
@@ -12590,6 +12637,7 @@
         usageReportPeriodWeek: 'Semana',
         usageReportPeriodMonth: 'Mês',
         usageReportPeriodYear: 'Ano',
+        yearRecap: 'Retrospectiva 2026',
         usageReportChipThisWeek: 'Esta semana',
         usageReportChipLastWeek: 'A semana passada',
         usageReportChipWeeksAgo: 'Há {n} semanas',

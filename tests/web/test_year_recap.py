@@ -1,0 +1,175 @@
+"""Run the same year recap calculations as the player without a browser."""
+import re
+
+from support.frontend import STATIC_DIR, needs_node, run_node
+
+
+def test_recap_carries_every_dashboard_logo():
+    dashboard = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    player = (STATIC_DIR / "recap.html").read_text(encoding="utf-8")
+    marks = re.findall(r"(\w+): \{ icon: '/static/(icons/agents/[^']+)'", dashboard)
+    assert marks
+    for key, path in marks:
+        assert (STATIC_DIR / path).is_file()
+        assert re.search(rf"\['{key}',\['[^']+','{re.escape(path)}'\]\]", player), key
+
+
+@needs_node
+def test_recap_history_and_milestones(tmp_path):
+    script = tmp_path / "year.cjs"
+    script.write_text(
+        (STATIC_DIR / "js/recap-data.js").read_text(encoding="utf-8")
+        + """
+const assert = require('node:assert/strict');
+const {summarize, sampleData} = RecapData;
+
+function recap(rows, hour=12) {
+  return summarize({
+    tool_days: rows.map(([date, tokens_by_tool])=>({date:'2026-'+date,tokens_by_tool})),
+    hourly: {buckets:Array.from({length:24},(_,i)=>({tokens:i===hour?100:0}))},
+    models: {ranked:[]},
+    projects: {projects:[{project:'private',tokens:0},{project:'private',tokens:41}]}
+  });
+}
+assert.equal(recap([]), null);
+assert.equal(recap([['01-01',{a:0}]]), null);
+const brief=recap([
+  ['01-01',{a:2,b:5,c:3}], ['01-02',{b:10,a:10}],
+  ['01-04',{c:30}], ['01-05',{c:40}]
+]);
+assert.equal(brief.total,100);
+assert.deepEqual(brief.daily.map(d=>[d.day,d.tokens]),[[0,10],[1,20],[3,30],[4,40]]);
+assert.equal(brief.streak,2);
+assert.equal(brief.overlap,2);
+assert.deepEqual(brief.pair,['a','b']);
+assert.equal(brief.pairDays,2);
+assert.deepEqual(brief.projects,[41]);
+assert.deepEqual(brief.records,{median:25,peak:{day:4,tokens:40},target:100,crossing:4});
+assert.equal(brief.profile,'First light');
+
+const gaps=recap([
+  ['01-01',{a:1}], ['03-01',{b:2}], ['04-01',{a:1,b:1}],
+  ['05-01',{a:2}], ['06-01',{a:1}], ['07-01',{b:3}]
+]);
+assert.equal(gaps.leads.longest,2);
+assert.equal(gaps.leads.end,5);
+assert.deepEqual(gaps.leads.changesByMonth,[6]);
+assert.equal(gaps.records.peak.day,181);
+
+const dates=(n,fn)=>Array.from({length:n},(_,i)=>['01-'+String(i+1).padStart(2,'0'),fn(i)]);
+const mixed=i=>i%2?{a:1}:{b:1};
+assert.equal(recap(dates(8,i=>i<4?{a:1,b:1}:{a:1})).profile,'The Conductor');
+assert.equal(recap(dates(7,mixed),23).profile,'The Night Owl');
+assert.equal(recap(dates(7,()=>({a:1}))).profile,'The Specialist');
+assert.equal(recap(dates(14,mixed)).profile,'The Regular');
+assert.equal(recap(dates(7,mixed)).profile,'The All-rounder');
+assert.equal(recap(dates(7,mixed).concat([
+  ['02-01',{a:2}],['03-01',{b:2}],['04-01',{a:2}]
+])).profile,'The Explorer');
+const sample=summarize(sampleData());
+assert.equal(sample.total,sample.hours.reduce((a,b)=>a+b));
+assert.equal(sample.total,sample.volumes.reduce((a,b)=>a+b));
+assert.equal(sample.total,sample.daily.reduce((sum,d)=>sum+d.tokens,0));
+assert.equal(sample.records.peak.tokens,Math.max(...sample.daily.map(d=>d.tokens)));
+const a=['2026-03-01',12,'a','first',100,1,25,50,2];
+const b=['2026-04-04',18,'b','second',200,3,100,150,1];
+const copy=[...a];
+copy[5]=12;
+const combined=summarize(RecapData.combine([{replay:[a,a]},{replay:[copy,b]}]));
+assert.equal(combined.machines,2);
+assert.equal(combined.duplicates,1);
+assert.equal(combined.total,400);
+assert.equal(combined.cacheShare,.6);
+assert.equal(combined.costs[2],2);
+assert.equal(combined.costs[3],3);
+assert.deepEqual(combined.models.slice(2,4),['first','second']);
+assert.equal(combined.weekend,1);
+assert.equal(combined.projects.length,0);
+assert.equal(sample.dedication,123);
+assert.equal(sample.awards.filter(a=>a.earned).length,5);
+assert.equal(sample.awards.find(a=>a.key==='polyglot').earned,false);
+assert.equal(sample.journey.length,9);
+assert.equal(sample.discoveries[0].chapter,'Projects');
+assert.equal(brief.discoveries[0].chapter,'Overlap');
+assert.equal(recap([['01-01',{a:1}]]).discoveries[0].key,'firstDay');
+const polyglot=d=>recap([['01-01',{a:1,b:1,c:1}], [d,{d:1,e:1,f:1,g:1}]])
+  .awards.find(a=>a.key==='polyglot');
+assert.equal(polyglot('01-07').earned,true);
+assert.equal(polyglot('01-08').earned,false);
+const entry=(row,id,ref)=>[...row,id.toString(16).padStart(32,'0'),ref];
+const partial=summarize(RecapData.combine([
+  {replay:[entry(a,1,1),entry(a,2,1)]},
+  {replay:[entry(copy,2,9),entry(a,3,9),entry(b,4,9),entry(b,5,1)]}
+]));
+assert.equal(partial.total,700);
+assert.equal(partial.duplicates,1);
+assert.equal(partial.costs[2],3);
+assert.deepEqual(partial.projects,[500,200]);
+assert.deepEqual(partial.journey[0].days,['2026-03-01','2026-04-04']);
+assert.equal(partial.dedication,2);
+assert.deepEqual(partial.monthlyProjects.slice(2,4),[0,null]);
+assert.throws(()=>RecapData.combine([{replay:[a]},{replay:[entry(a,2,1)]}]));
+assert.throws(()=>RecapData.combine([{replay:[a],fixture:true},{replay:[b]}]));
+assert.equal(RecapData.combine([{replay:[],fixture:true},{replay:[a]}]).fixture,false);
+const lateMap=summarize(RecapData.combine([
+  {replay:[entry(a,1,0)]},{replay:[entry(a,1,3)]}
+]));
+assert.deepEqual(lateMap.projects,[100]);
+""",
+        encoding="utf-8",
+    )
+    run_node(script)
+
+
+@needs_node
+def test_recap_discards_superseded_reads(tmp_path):
+    player = (STATIC_DIR / "recap.html").read_text(encoding="utf-8")
+    script = tmp_path / "recap-loading.cjs"
+    script.write_text(
+        "const assert=require('node:assert/strict');let pending;const loaded=[];"
+        "const notice={}, $=()=>notice, t=k=>k, pause=()=>{}, loadFiles=f=>loaded.push(f);\n"
+        + player[player.index("function cancelLoad()"):player.index("$('sample').onclick=")]
+        + """
+(async()=>{
+ let finish;
+ const delayed=()=>new Promise(resolve=>{finish=resolve});
+ const first=readRecap(delayed);
+ const resolveFirst=finish;
+ const second=readRecap(delayed);
+ resolveFirst('superseded');
+ await first;
+ assert.ok(pending);
+ cancelLoad();
+ finish('cancelled before export');
+ await second;
+ assert.equal(notice.textContent,'');
+ await readRecap(async()=>'selected');
+ assert.deepEqual(loaded,['selected']);
+})().catch(err=>{console.error(err);process.exitCode=1});
+""",
+        encoding="utf-8",
+    )
+    run_node(script)
+
+
+@needs_node
+def test_recap_locales_are_complete(tmp_path):
+    script = tmp_path / "locales.cjs"
+    script.write_text(
+        "const location={search:'?lang=ja'},navigator={language:'en'};\n"
+        + (STATIC_DIR / "js/recap-i18n.js").read_text(encoding="utf-8")
+        + """
+const assert = require('node:assert/strict');
+assert.equal(lang,'ja');
+for (const [key,translations] of Object.entries(messages)) {
+  assert.equal(translations.length,6,key);
+  for (const translation of translations) {
+    assert.ok(translation.trim(),key);
+    const args=s=>(s.match(/[{][0-9][}]/g)||[]).sort();
+    assert.deepEqual(args(translation),args(translations[0]),key);
+  }
+}
+""",
+        encoding="utf-8",
+    )
+    run_node(script)

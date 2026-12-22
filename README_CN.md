@@ -10,6 +10,10 @@
   <b>适用于 AI 编程工具的本地 Token 与费用仪表盘</b>
 </p>
 
+> [!TIP]
+> **新功能 · 2026 年度回顾**
+> 看看你常一起使用哪些编程工具、哪天最忙，以及你的编程风格。从「概览」或「报告」进入「2026 年度回顾」。手机和电脑均可[体验示例](https://tokdash.github.io/demo/?recap=2026)。
+
 <p align="center">
   <a href="https://opencode.ai/" title="OpenCode"><img src="https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/docs/assets/agents/pills/opencode.png" alt="OpenCode" height="34"></a>
   <a href="https://openai.com/codex/" title="Codex"><img src="https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/docs/assets/agents/pills/codex.png" alt="Codex" height="34"></a>

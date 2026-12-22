@@ -3163,6 +3163,8 @@
 </head>
 
 <body class="flex min-h-screen font-sans selection:bg-indigo-500 selection:text-white transition-colors duration-200 relative">
+  <dialog id="yearRecapPlayer" aria-labelledby="yearRecapLink"
+          style="background:#071022;width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;border:0"></dialog>
   <!-- Library failure banner. The live region exists in the markup from the start
        (content inserted into a region that already exists is what screen
        readers announce), and it is filled with t() at DOMContentLoaded, when
@@ -5804,14 +5806,11 @@
             <script>
               const recapPage = window.tokdashPath('/static/recap.html');
               function openRecap(localOnly = false) {
-                if (document.getElementById('yearRecapPlayer')) return;
-                const player = document.createElement('dialog');
-                player.id = 'yearRecapPlayer';
-                player.style.cssText = 'background:#071022;width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;border:0';
+                const player = document.getElementById('yearRecapPlayer');
+                if (player.open) return;
                 const frame = document.createElement('iframe');
                 frame.style.cssText = 'border:0;width:100%;height:100%;display:block';
                 frame.title = document.getElementById('yearRecapLink').textContent;
-                player.setAttribute('aria-label', frame.title);
                 const servers = localOnly ? [localHost()] : selectedServers();
                 frame.src = recapPage + '?lang=' + encodeURIComponent(currentLang);
                 frame.addEventListener('load', () => {
@@ -5820,10 +5819,9 @@
                     return Promise.all(servers.map(server => fetchJsonWithRetry(server, path)));
                   }, () => player.close(), localOnly);
                 }, {once:true});
-                player.append(frame);
-                document.body.append(player);
+                player.replaceChildren(frame);
+                player.addEventListener('close', () => frame.remove(), {once:true});
                 player.showModal();
-                player.addEventListener('close', () => player.remove());
               }
               for (const id of ['overviewRecapLink', 'yearRecapLink']) {
                 const link = document.getElementById(id);

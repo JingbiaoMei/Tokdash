@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2.8.3 - 2026-12-22
+
+### Added
+
+- Open **2026 Recap** from Overview or Report to see your busiest days, which coding tools you used together and your coding style. Replay the year in six languages on desktop or mobile. Export a card, a five-image ZIP or a vertical video locally. Tool names, model names, project counts and estimated costs are opt-in for personal exports. [Try the sample recap](https://tokdash.github.io/demo/?recap=2026). (#341)
+- Pricing DB 2.0.53 adds OpenRouter prices for `claude-opus-5.6`, `claude-sonnet-5.6`, `gemini-helium`, `glm-5.3:tee`, `gpt-6.2-cyber`, `kimi-k3.1-pro:tee`, `kimi-k3:tee` and `muse-glimmer-1.5`. Existing prices are unchanged. (#340)
+
+### Changed
+
+- The recap share dialog has a larger preview and one card selector. It only offers the discovery cover when the data and privacy settings support it. ZIP and video exports keep your chosen cover while you preview other cards. The caption editor and copy button are gone. (#342)
+
+### Fixed
+
+- Kimi now shows total and coding quotas for the month. When Kimi reports both a rounded count and a more precise usage ratio for the same five-hour window, Tokdash uses the ratio and preserves the reset time. (#339, closes #336)
+
 ## 2.8.2 - 2026-12-18
 
 ### Added

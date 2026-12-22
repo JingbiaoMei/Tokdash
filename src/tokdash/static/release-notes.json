@@ -1,6 +1,31 @@
 {
-  "current": "2.8.2",
+  "current": "2.8.3",
   "releases": [
+    {
+      "version": "2.8.3",
+      "date": "2026-12-22",
+      "sections": [
+        {
+          "type": "added",
+          "items": [
+            "Open 2026 Recap from Overview or Report to see your busiest days, the coding tools you used together and your coding style. Replay in six languages on desktop or mobile. Export a card, five images or a vertical video locally. You choose whether to include tool names, model names, project counts and costs.",
+            "Pricing DB 2.0.53 adds OpenRouter prices for claude-opus-5.6, claude-sonnet-5.6, gemini-helium, glm-5.3:tee, gpt-6.2-cyber, kimi-k3.1-pro:tee, kimi-k3:tee and muse-glimmer-1.5. Existing prices are unchanged."
+          ]
+        },
+        {
+          "type": "changed",
+          "items": [
+            "The recap share dialog has a larger preview and one card selector. The discovery cover appears only when the data and privacy settings support it. ZIP and video exports keep your chosen cover while you preview other cards. The caption editor and copy button are gone."
+          ]
+        },
+        {
+          "type": "fixed",
+          "items": [
+            "Kimi now shows both monthly quotas for total usage and coding. The five-hour window uses the more precise usage ratio when available and keeps the reset time."
+          ]
+        }
+      ]
+    },
     {
       "version": "2.8.2",
       "date": "2026-12-18",

@@ -1,6 +1,6 @@
 {
-  "version": "2.0.52",
-  "lastUpdated": "2026-12-18T04:57:33Z",
+  "version": "2.0.53",
+  "lastUpdated": "2026-12-22T01:45:01Z",
   "note": "Comprehensive pricing database with all Moonshot, MiniMax, GLM, and OpenAI models from OpenRouter. Cache pricing estimated at 10% of input for cache_read, 100% of input for cache_write.",
   "aliases": {
     "Qwen/Qwen3.8-Flash-Next": "qwen3.8-flash",
@@ -481,6 +481,15 @@
       "cache_write": 0.55,
       "unit": "per_million_tokens",
       "source": "openrouter.ai/z-ai/glm-5.2:tee"
+    },
+    "glm-5.3:tee": {
+      "provider": "z-ai",
+      "input": 1.8,
+      "output": 5.75,
+      "cache_read": 0.45,
+      "cache_write": 1.8,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/z-ai/glm-5.3:tee"
     },
     "_comment_openai": "=== OpenAI Models ===",
     "gpt-3.5-turbo": {
@@ -1280,6 +1289,15 @@
       "source": "developers.openai.com/api/docs/pricing",
       "note": "Official OpenAI standard short-context pricing, released 2026-12-11, verified 2026-12-12. Same rates as gpt-6.2-astra; cache_write is the 30-minute retention rate (12-hour is $20). Past 272K: 2x input/cache, 1.5x output; Batch halves these rates and Fast doubles them; no Flex."
     },
+    "gpt-6.2-cyber": {
+      "provider": "openai",
+      "input": 40.0,
+      "output": 200.0,
+      "cache_read": 2.0,
+      "cache_write": 50.0,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/openai/gpt-6.2-cyber"
+    },
     "_comment_anthropic": "=== Anthropic Claude Models ===",
     "claude-fable-5": {
       "provider": "anthropic",
@@ -1594,6 +1612,24 @@
       "cache_write": 12.5,
       "unit": "per_million_tokens",
       "source": "openrouter.ai/anthropic/claude-mythos-5"
+    },
+    "claude-opus-5.6": {
+      "provider": "anthropic",
+      "input": 4.0,
+      "output": 20.0,
+      "cache_read": 0.2,
+      "cache_write": 5.0,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/anthropic/claude-opus-5.6"
+    },
+    "claude-sonnet-5.6": {
+      "provider": "anthropic",
+      "input": 2.0,
+      "output": 10.0,
+      "cache_read": 0.1,
+      "cache_write": 2.5,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/anthropic/claude-sonnet-5.6"
     },
     "_comment_deepseek": "=== DeepSeek Models ===",
     "deepseek-chat": {
@@ -3517,6 +3553,24 @@
       "unit": "per_million_tokens",
       "source": "openrouter.ai/moonshotai/kimi-k3.1-pro"
     },
+    "kimi-k3.1-pro:tee": {
+      "provider": "moonshotai",
+      "input": 4.0,
+      "output": 20.0,
+      "cache_read": 0.4,
+      "cache_write": 4.0,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/moonshotai/kimi-k3.1-pro:tee"
+    },
+    "kimi-k3:tee": {
+      "provider": "moonshotai",
+      "input": 1.85,
+      "output": 9.5,
+      "cache_read": 0.140045,
+      "cache_write": 1.85,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/moonshotai/kimi-k3:tee"
+    },
     "antigravity-gemini-3-pro": {
       "provider": "google",
       "input": 2,
@@ -3651,6 +3705,15 @@
       "cache_write": 0.096,
       "unit": "per_million_tokens",
       "source": "openrouter.ai/google/gemma-4-31b-it:tee"
+    },
+    "gemini-helium": {
+      "provider": "google",
+      "input": 1.5,
+      "output": 7.5,
+      "cache_read": 0.075,
+      "cache_write": 1.5,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/google/gemini-helium"
     },
     "_comment_meta": "=== Meta Models ===",
     "llama-3.1-70b-instruct": {
@@ -3814,6 +3877,15 @@
       "cache_write": 0.07,
       "unit": "per_million_tokens",
       "source": "openrouter.ai/meta/muse-ember-1.1"
+    },
+    "muse-glimmer-1.5": {
+      "provider": "meta",
+      "input": 0.3,
+      "output": 1.2,
+      "cache_read": 0.04,
+      "cache_write": 0.3,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/meta/muse-glimmer-1.5"
     },
     "_comment_nvidia": "=== NVIDIA Models ===",
     "nemotron-3-nano-30b-a3b": {

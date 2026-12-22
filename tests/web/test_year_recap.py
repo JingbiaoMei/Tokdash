@@ -153,6 +153,57 @@ def test_recap_discards_superseded_reads(tmp_path):
 
 
 @needs_node
+def test_share_card_selection_and_export_cover(tmp_path):
+    script = tmp_path / "share.cjs"
+    script.write_text(
+        (STATIC_DIR / "js/recap-share.js").read_text(encoding="utf-8")
+        + """
+const assert = require('node:assert/strict');
+const data = {
+  records:{peak:{tokens:30},median:10},calendar:new Map([[1,1]]),
+  tools:[['codex',20],['other',10]],totals:new Map([['codex',20]]),total:30
+};
+const lang='en',t=k=>k,pct=n=>String(n);
+class Option { constructor(label,value){ this.value=value; } }
+const page={replaceChildren(...options){this.keys=options.map(o=>o.value)}};
+const nodes={page,allowtools:{checked:false},format:{value:'red'}};
+const $=id=>nodes[id]??={};
+refresh=()=>{};
+connectSharing();
+updateCards();
+assert.equal(page.value,'Style');
+assert.deepEqual(page.keys,['Style','Overlap','Lineup','Card','Identity']);
+nodes.allowtools.checked=true;
+nodes.private.onchange();
+assert.equal(page.keys[0],'surprise');
+assert.equal(discovery(data)[2],'outside');
+page.value='surprise';
+page.onchange();
+page.value='Identity';
+page.onchange();
+assert.equal(frames[0],'surprise');
+assert.equal(frames.length,5);
+nodes.allowtools.checked=false;
+nodes.private.onchange();
+assert.equal(page.value,'Identity');
+assert.equal(frames[0],'Style');
+assert(!page.keys.includes('surprise'));
+data.calendar.set(2,1).set(3,1);
+updateCards();
+assert.equal(discovery(data)[2],'daily');
+assert.equal(page.keys[0],'surprise');
+page.value='surprise';
+page.onchange();
+data.calendar.clear();
+updateCards();
+assert.equal(page.value,'Style');
+""",
+        encoding="utf-8",
+    )
+    run_node(script)
+
+
+@needs_node
 def test_recap_locales_are_complete(tmp_path):
     script = tmp_path / "locales.cjs"
     script.write_text(

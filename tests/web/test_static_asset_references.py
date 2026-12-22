@@ -62,6 +62,11 @@ def _named_static_files(rel: str) -> set[str]:
     """The static files one shipped text file names, relative to static/."""
     text = (STATIC / rel).read_text(encoding="utf-8")
     named = {match.removeprefix("/static/") for match in STATIC_FILE_LITERAL.findall(text)}
+    if rel.endswith(".html") and rel not in ROUTED:
+        # Standalone pages under /static/ use relative URLs to preserve the base path.
+        for src in re.findall(r"""<(?:script|img)\b[^>]*\bsrc=["']([\w./-]+)["']""", text):
+            if not src.startswith("/"):
+                named.add(((STATIC / rel).parent / src).resolve().relative_to(STATIC.resolve()).as_posix())
     if rel.endswith(".js"):
         base = (STATIC / rel).parent
         for spec in RELATIVE_IMPORT.findall(text):

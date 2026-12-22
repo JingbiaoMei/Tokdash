@@ -10,6 +10,10 @@
   <b>Local token &amp; cost dashboard for AI coding tools</b>
 </p>
 
+> [!TIP]
+> **News · 2026 Recap**
+> Discover the coding tools you used together, your busiest days and your coding style. Open **Overview → 2026 Recap** or **Report → 2026 Recap**. [Try the sample recap](https://tokdash.github.io/demo/?recap=2026) on phone or desktop.
+
 <p align="center">
   <a href="https://opencode.ai/" title="OpenCode"><img src="https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/docs/assets/agents/pills/opencode.png" alt="OpenCode" height="34"></a>
   <a href="https://openai.com/codex/" title="Codex"><img src="https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/docs/assets/agents/pills/codex.png" alt="Codex" height="34"></a>

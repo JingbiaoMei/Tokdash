@@ -13,6 +13,8 @@ requested; everything else comes out of the single composite scan.
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, Optional
@@ -36,6 +38,9 @@ ALL_FACETS = (
     "weekday",
     "heatmap",
     "daily",
+    "tool_days",
+    "replay",
+    "replay_entries",
     "models",
     "tools",
     "projects",
@@ -97,7 +102,7 @@ def _local_day_hour(timestamp_ms: Any) -> Optional[tuple[str, int]]:
 
 
 def _live_insight_rows(
-    since: Optional[datetime], until: Optional[datetime]
+    since: Optional[datetime], until: Optional[datetime], *, per_entry: bool = False
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """Rows for sources that keep their own database and never reach usage_entries.
 
@@ -111,7 +116,7 @@ def _live_insight_rows(
         return [], []
 
     entries = _collect_live_coding_entries(tracker, since, until, live_sources)
-    grouped: dict[tuple[str, int, str, str, str], dict[str, Any]] = {}
+    grouped: dict[tuple, dict[str, Any]] = {}
     for entry in entries:
         placed = _local_day_hour(entry.get("timestamp"))
         if placed is None:
@@ -121,6 +126,8 @@ def _live_insight_rows(
         model = str(entry.get("model") or "unknown")
         provider = str(entry.get("provider") or "")
         key = (day, hour, source, model, provider)
+        if per_entry:
+            key += (len(grouped),)
         bucket = grouped.get(key)
         if bucket is None:
             bucket = grouped[key] = {
@@ -134,7 +141,14 @@ def _live_insight_rows(
                 "messages": 0,
                 "entries": 0,
             }
+        if per_entry:
+            bucket["timestamp"] = entry.get("timestamp")
+            bucket["entry_key"] = entry.get("entry_id") or entry.get("message_id") or entry.get("id")
         bucket["tokens"] += sum(int(entry.get(field, 0) or 0) for field in _TOKEN_FIELDS)
+        bucket["prompt"] = bucket.get("prompt", 0) + sum(
+            int(entry.get(field, 0) or 0) for field in ("input", "cacheRead", "cacheWrite")
+        )
+        bucket["cached"] = bucket.get("cached", 0) + int(entry.get("cacheRead", 0) or 0)
         bucket["cost"] += float(entry.get("cost", 0.0) or 0.0)
         bucket["messages"] += entry_message_count(entry)
         bucket["entries"] += 1
@@ -237,12 +251,45 @@ def _fold_daily(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return ordered
 
 
+def _fold_tool_days(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep the day/source intersection without exposing session metadata."""
+    days: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    for row in rows:
+        days[row["day"]][row["source"]] += int(row["tokens"])
+    return [
+        {"date": day, "tokens_by_tool": dict(sorted(days[day].items()))}
+        for day in sorted(days)
+    ]
+
+
+def _replay_identity(row: dict[str, Any]) -> str:
+    # Never return a message ID, file path, hostname or unredacted project key.
+    # Mirrors may have been priced differently. Cost is excluded from identity.
+    key = row.get("entry_key")
+    basis = [row["source"], str(key)] if key else [
+        row["source"], row.get("timestamp"), row["model"], row.get("provider"),
+        row["tokens"], row["prompt"], row["cached"],
+    ]
+    return hashlib.sha256(json.dumps(basis, separators=(",", ":")).encode()).hexdigest()[:32]
+
+
+def _fold_replay(rows: Iterable[dict[str, Any]], *, per_entry: bool = False) -> list[list[Any]]:
+    """Keep enough dimensions to reconcile matching hourly groups across machines."""
+    return [
+        [r["day"], r["hour"], r["source"], r["model"], r["tokens"],
+         r["cost"], r.get("cached", 0), r.get("prompt", 0), r.get("entries", 0),
+         *([_replay_identity(r), r.get("project_ref", 0)] if per_entry else [])]
+        for r in rows if r["tokens"] > 0
+    ]
+
+
 def _fold_projects(
     store: UsageEntryStore,
     *,
     since: Optional[datetime],
     until: Optional[datetime],
     include_names: bool,
+    by_day: bool = False,
 ) -> dict[str, Any]:
     """Token totals per project, via file_path -> session_records.
 
@@ -251,17 +298,23 @@ def _fold_projects(
     lookup rather than a schema migration. Sources whose rows have no usable
     path land in ``unattributed`` rather than being dropped.
     """
-    usage_rows = store.project_usage_rows(since=since, until=until)
+    usage_rows = store.project_usage_rows(since=since, until=until, by_day=by_day)
+    dates: dict[str, set[str]] = defaultdict(set)
     project_by_path = store.session_project_map()
 
     projects: dict[str, dict[str, Any]] = {}
     unattributed = _empty_bucket()
     for row in usage_rows:
         project = project_by_path.get(row["file_path"])
+        if by_day and project and row["tokens"] > 0:
+            dates[project].add(row["day"])
         target = projects.setdefault(project, _empty_bucket()) if project else unattributed
         _accumulate(target, row)
 
     ranked = _ranked(projects, "project")
+    if by_day:
+        for entry in ranked:
+            entry["active_days"] = len(dates[entry["project"]])
     if not include_names:
         # The shareable tier: keep the shape and the distribution, drop the
         # identities. Ranks stay meaningful, names never leave the machine.
@@ -294,11 +347,18 @@ def compute_insights(
     rows: list[dict[str, Any]] = []
     store: Optional[UsageEntryStore] = None
     stored_sources: list[str] = []
+    per_entry = "replay_entries" in selected
     if persistent_usage_db_enabled():
         store, stored_sources = _sync_usage_store(CodingToolsUsageTracker())
-        rows.extend(store.insight_rows(since=since, until=until))
+        if per_entry:
+            rows.extend(store.replay_rows(since=since, until=until, projects="projects" in selected))
+        else:
+            rows.extend(store.insight_rows(since=since, until=until))
 
-    live_rows, live_sources = _live_insight_rows(since, until)
+    if per_entry:
+        live_rows, live_sources = _live_insight_rows(since, until, per_entry=True)
+    else:
+        live_rows, live_sources = _live_insight_rows(since, until)
     rows.extend(live_rows)
 
     result: Dict[str, Any] = {
@@ -332,6 +392,12 @@ def compute_insights(
         result["heatmap"] = _fold_heatmap(rows)
     if "daily" in selected:
         result["daily"] = _fold_daily(rows)
+    if "tool_days" in selected:
+        result["tool_days"] = _fold_tool_days(rows)
+    if per_entry:
+        result["replay_entries"] = _fold_replay(rows, per_entry=True)
+    if "replay" in selected:
+        result["replay"] = _fold_replay(rows)
 
     if "models" in selected or "tools" in selected:
         models: dict[str, dict[str, Any]] = defaultdict(_empty_bucket)
@@ -395,7 +461,8 @@ def compute_insights(
             }
         else:
             result["projects"] = _fold_projects(
-                store, since=since, until=until, include_names=include_project_names
+                store, since=since, until=until, include_names=include_project_names,
+                by_day="replay" in selected,
             )
 
     return result

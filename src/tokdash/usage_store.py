@@ -374,6 +374,8 @@ _INSIGHT_ROWS_SQL = """
                 source,
                 model,
                 provider,
+                SUM(input + cache_write + cache_read) AS prompt_sum,
+                SUM(cache_read) AS cached_sum,
                 SUM(input + output + cache_read + cache_write + reasoning) AS tokens_sum,
                 SUM(cost) AS cost_sum,
                 SUM(message_count) AS message_count_sum,
@@ -2976,6 +2978,8 @@ class UsageEntryStore:
             {
                 "day": str(row["day"] or ""),
                 "hour": int(row["hour"] or 0),
+                "prompt": int(row["prompt_sum"] or 0),
+                "cached": int(row["cached_sum"] or 0),
                 "source": str(row["source"] or "unknown"),
                 "model": str(row["model"] or "unknown"),
                 "provider": str(row["provider"] or ""),
@@ -2988,22 +2992,61 @@ class UsageEntryStore:
             if row["day"]
         ]
 
+    def replay_rows(
+        self, *, since: Optional[datetime], until: Optional[datetime], projects: bool
+    ) -> list[dict[str, Any]]:
+        """One record per usage entry, with response-local numeric project references."""
+        mapping = self.session_project_map() if projects else {}
+        where, args = self._where(since=since, until=until)
+        query = """
+            SELECT date(timestamp / 1000, 'unixepoch','localtime') AS day,
+                   CAST(strftime('%H', timestamp / 1000, 'unixepoch','localtime') AS INTEGER) AS hour,
+                   source, model, provider, entry_key, timestamp, file_path,
+                   input + cache_write + cache_read AS prompt, cache_read AS cached,
+                   input + output + cache_read + cache_write + reasoning AS tokens,
+                   cost, message_count AS messages
+            FROM usage_entries
+        """
+        if where:
+            query += " WHERE " + " AND ".join(where)
+
+        def read(conn):
+            refs: dict[str, int] = {}
+            result = []
+            for record in conn.execute(query, args):
+                row = dict(record)
+                project = mapping.get(row.pop("file_path"))
+                row["project_ref"] = refs.setdefault(project, len(refs) + 1) if project else 0
+                row["entries"] = 1
+                if row["day"]:
+                    result.append(row)
+            return result
+
+        return self._read_priced(read)
+
     def project_usage_rows(
         self,
         *,
         sources: Optional[Iterable[str]] = None,
         since: Optional[datetime] = None,
         until: Optional[datetime] = None,
+        by_day: bool = False,
     ) -> list[dict[str, Any]]:
         """Per-file usage totals, for attribution against session_records."""
         where, args = self._where(sources=sources, since=since, until=until)
         where.append("file_path != ''")
-        query = _INSIGHT_PROJECT_SQL + " WHERE " + " AND ".join(where) + " GROUP BY file_path"
+        select = _INSIGHT_PROJECT_SQL
+        if by_day:
+            select = select.replace("SELECT", "SELECT date(timestamp / 1000, 'unixepoch', 'localtime') AS day,")
+        query = select + " WHERE " + " AND ".join(where) + " GROUP BY file_path"
+        if by_day:
+            query += ", day"
 
         rows = self._read_priced(lambda conn: conn.execute(query, args).fetchall())
         return [
             {
                 "file_path": str(row["file_path"] or ""),
+                **({"day": row["day"]} if by_day else {}),
                 "tokens": int(row["tokens_sum"] or 0),
                 "cost": float(row["cost_sum"] or 0.0),
                 "messages": int(row["message_count_sum"] or 0),

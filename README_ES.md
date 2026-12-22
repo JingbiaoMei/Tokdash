@@ -10,6 +10,10 @@
   <b>Panel local de tokens y coste para herramientas de codificación con IA</b>
 </p>
 
+> [!TIP]
+> **Novedad · Resumen de 2026**
+> Descubre qué herramientas usaste juntas, tus días más activos y tu estilo de programación. Abre **Resumen** o **Informe** y elige **Resumen de 2026**. [Prueba el ejemplo](https://tokdash.github.io/demo/?recap=2026) en el móvil o el ordenador.
+
 <p align="center">
   <a href="https://opencode.ai/" title="OpenCode"><img src="https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/docs/assets/agents/pills/opencode.png" alt="OpenCode" height="34"></a>
   <a href="https://openai.com/codex/" title="Codex"><img src="https://raw.githubusercontent.com/JingbiaoMei/Tokdash/main/docs/assets/agents/pills/codex.png" alt="Codex" height="34"></a>

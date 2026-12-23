@@ -111,6 +111,13 @@ assert.deepEqual(partial.monthlyProjects.slice(2,4),[0,null]);
 assert.throws(()=>RecapData.combine([{replay:[a]},{replay:[entry(a,2,1)]}]));
 assert.throws(()=>RecapData.combine([{replay:[a],fixture:true},{replay:[b]}]));
 assert.equal(RecapData.combine([{replay:[],fixture:true},{replay:[a]}]).fixture,false);
+const folded=RecapData.groupEntries([entry(a,1,1),entry(a,2,1),entry(b,3,2)]);
+assert.equal(folded.length,2);
+assert.deepEqual(folded[0].slice(4),[200,2,50,100,4,'3'.padStart(32,'0'),1]);
+assert.equal(RecapData.groupEntries([entry(a,1,1),[...a,'f'.repeat(32),1]])[0][9],'0'.repeat(32));
+const mirrored=summarize(RecapData.combine([{replay:folded},{replay:folded.slice(1)}]));
+assert.equal(mirrored.total,400);
+assert.equal(mirrored.duplicates,1);
 const lateMap=summarize(RecapData.combine([
   {replay:[entry(a,1,0)]},{replay:[entry(a,1,3)]}
 ]));
@@ -126,9 +133,9 @@ def test_recap_discards_superseded_reads(tmp_path):
     player = (STATIC_DIR / "recap.html").read_text(encoding="utf-8")
     script = tmp_path / "recap-loading.cjs"
     script.write_text(
-        "const assert=require('node:assert/strict');let pending;const loaded=[];"
+        "const assert=require('node:assert/strict');let pending,status,data={};const offline=false,render=()=>{};const loaded=[];"
         "const notice={}, $=()=>notice, t=k=>k, pause=()=>{}, loadFiles=f=>loaded.push(f);\n"
-        + player[player.index("function cancelLoad()"):player.index("$('sample').onclick=")]
+        + player[player.index("function cancelLoad()"):player.index("async function loadOwn(")]
         + """
 (async()=>{
  let finish;
@@ -145,6 +152,9 @@ def test_recap_discards_superseded_reads(tmp_path):
  assert.equal(notice.textContent,'');
  await readRecap(async()=>'selected');
  assert.deepEqual(loaded,['selected']);
+ data=null;
+ await readRecap(async()=>{throw Error()});
+ assert.equal(status,'error');
 })().catch(err=>{console.error(err);process.exitCode=1});
 """,
         encoding="utf-8",
@@ -224,3 +234,56 @@ for (const [key,translations] of Object.entries(messages)) {
         encoding="utf-8",
     )
     run_node(script)
+
+
+@needs_node
+def test_recap_keeps_machines_that_answer(tmp_path):
+    """An outdated machine falls back to entries; a dead one is named, not fatal."""
+    player = (STATIC_DIR / "recap.html").read_text(encoding="utf-8")
+    script = tmp_path / "machines.cjs"
+    script.write_text(
+        (STATIC_DIR / "js/recap-data.js").read_text(encoding="utf-8")
+        + "\nconst assert=require('node:assert/strict');let sources;\n"
+        + player[player.index("function validate("):player.index("function loadFiles(")]
+        + player[player.index("async function readMachines("):player.index("$('backup').onclick=")]
+        + """
+const row=year=>[year+'-03-01',9,'codex','m',10,1,2,5,1,'a'.repeat(32),0];
+const year=path=>path.includes('date_from=2026')?2026:2025;
+const current={label:'new',read:async path=>{
+  assert.ok(path.includes('replay_groups'));
+  return {timezone:'GMT',replay_groups:[row(year(path))]};
+}};
+const old={label:'old',read:async path=>{
+  if(path.includes('replay_groups'))throw Object.assign(Error(),{status:400});
+  return {timezone:'GMT',replay_entries:[row(year(path))]};
+}};
+const dead={label:'dead',read:async()=>{throw Error()}};
+const truncated={label:'cut',read:async()=>null};
+(async()=>{
+ sources=[current,old,dead,truncated];
+ const {files,missing}=await readMachines();
+ assert.deepEqual(missing,['dead','cut']);
+ assert.deepEqual(files.map(f=>f.current.grouped),[true,false]);
+ assert.ok(files.every(f=>f.prior.replay.length===1));
+ sources=[dead];
+ await assert.rejects(readMachines());
+})().catch(err=>{console.error(err);process.exitCode=1});
+""",
+        encoding="utf-8",
+    )
+    run_node(script)
+
+
+def test_recap_offers_no_sample_outside_the_demo():
+    player = (STATIC_DIR / "recap.html").read_text(encoding="utf-8")
+    assert 'id="sample"' not in player
+    assert player.count("sampleData()") == 1
+    assert "const demo=publicDemo?summarize(sampleData()):null;" in player
+
+
+def test_dashboard_banner_opens_the_recap():
+    dashboard = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    assert dashboard.index('id="yearRecapBanner"') < dashboard.index("<!-- Top bar -->")
+    assert "['bannerRecapLink', 'overviewRecapLink', 'yearRecapLink']" in dashboard
+    for key in ("Title", "Text", "Open", "Dismiss"):
+        assert dashboard.count(f"        yearRecapBanner{key}: '") == 6

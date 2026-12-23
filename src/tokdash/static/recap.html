@@ -13,16 +13,14 @@ body{margin:0;background:#071022;color:#fffbef;font:16px/1.5 system-ui,sans-seri
 .shade{background:linear-gradient(90deg,#030c21b0,transparent 65%),linear-gradient(0deg,#040b1e 0%,transparent 23%);transition:background .5s}
 body.detail .shade{background:linear-gradient(0deg,#040b1e 2%,#050b20b0 35%,#050b20b8 75%,#060f2380)}
 .shell{position:relative;max-width:1640px;min-height:100svh;margin:auto;padding:0 6vw;display:flex;flex-direction:column}
-header,footer,.row,.brand,.controls,.switch{display:flex;align-items:center}
+header,footer,.row,.brand,.controls{display:flex;align-items:center}
 header,footer,.row{justify-content:space-between;gap:12px}
 header{padding:clamp(20px,4.6vh,60px) 0}
 .brand{font-size:23px;font-weight:700;letter-spacing:-.9px;gap:10px}
 .brand img{width:39px;height:auto;border-radius:9px;padding:4px;background:#fffcf6}
 button{color:inherit;font:inherit;cursor:pointer;background:none;border:0;padding:0;touch-action:manipulation}
 button:hover{color:var(--mint)}button:focus-visible{outline:3px solid #ffc96e;outline-offset:4px}
-.switch,.circle{border:1px solid var(--line);border-radius:100px;background:#05112780}
-.switch{padding:4px}.switch button{padding:8px 17px;border-radius:100px;font-size:13px;font-weight:550}
-.switch [aria-pressed=true]{background:#e2fff4;color:#08253a}
+.circle{border:1px solid var(--line);border-radius:100px;background:#05112780}
 main{flex:1;display:grid;align-content:center;grid-template-columns:48% 47%;gap:5%;padding:4vh 3vw 7vh}
 #copy{align-self:center;grid-column:1}
 #graphic{align-self:center}
@@ -92,7 +90,7 @@ body[data-scene=Style] .shade{background:linear-gradient(90deg,#030c21eb,#07122c
  #copy,#graphic{align-self:stretch}
  body:not(.detail) main{justify-content:flex-start;padding-top:9vh}
  .shell{padding-inline:6vw}h1{font-size:clamp(64px,18vw,108px)}.detail h1{font-size:clamp(42px,12vw,70px)}
- .brand{font-size:19px;gap:7px}.brand img{width:30px}.switch button{padding:7px 11px;font-size:12px}
+ .brand{font-size:19px;gap:7px}.brand img{width:30px}
  footer{flex-direction:column;gap:18px;padding:12px 0 22px}nav{width:100%;gap:6px}
  nav button{padding:12px 0 4px;text-align:center;font-size:12px}
  nav span{display:inline;margin:0}nav strong{display:none}
@@ -131,7 +129,7 @@ body[data-theme=ember]{--tone:130deg;--mint:#ffd29b}
 body[data-theme=iris]{--tone:58deg;--mint:#e2c6ff}
 header{flex-wrap:wrap;gap:8px}.actions{display:flex;align-items:center;gap:8px;margin-left:auto}
 select,dialog button,.chip{font:500 14px system-ui;border-radius:20px;border:1px solid var(--line);background:#12233e;color:white;padding:9px 14px}
-button[aria-pressed=true]:not(.switch button){color:var(--mint);border-color:var(--mint)}
+button[aria-pressed=true]{color:var(--mint);border-color:var(--mint)}
 #copy,#graphic{min-width:0}
 nav{min-width:0;gap:7px}
 nav button{font-size:10px;overflow-wrap:anywhere;letter-spacing:0}
@@ -184,7 +182,7 @@ body[data-scene=Card] .planet{animation:gather 1.4s both}
  nav strong{display:none}nav span{display:inline;margin:0}nav button{text-align:center}
 }
 @media(max-width:760px){
- .brand{font-size:16px}.actions{gap:4px}.switch button{padding:6px 9px}
+ .brand{font-size:16px}.actions{gap:4px}
  header .circle{width:34px;height:34px}header{justify-content:center;padding:16px 0}
  .brand img{width:28px}.actions select{padding:7px 5px;width:66px;font-size:12px}
  #studio{--preview-height:clamp(38dvh,96dvh - 438px,47dvh);width:min(96vw,530px);padding:12px 14px}
@@ -201,7 +199,7 @@ body[data-scene=Card] .planet{animation:gather 1.4s both}
  .actions{margin:0}.detail p{font-size:14px}.details{font-size:13px}
  footer{gap:8px}.timeline li{font-size:14px}
 }
-@media(max-width:480px){.brand{font-size:0;gap:0}header{justify-content:space-between}.switch button{font-size:11px}}
+@media(max-width:480px){.brand{font-size:0;gap:0}header{justify-content:space-between}}
 @media(max-width:760px) and (max-height:760px){
  #raceTitle{margin:0 0 6px}
  body[data-scene=Seasons] .details{display:none}
@@ -245,16 +243,49 @@ dialog input[type=text]{min-width:0;width:48%;font:inherit;border:1px solid var(
  #graphic h3{font-size:13px;margin:6px 0}
  .detail .primary{margin-top:6px;padding:10px 15px}
 }
+h1.status{font-size:clamp(38px,5.4vw,88px)!important;white-space:normal;line-height:1.05}
+.loader{width:min(280px,60vw);height:4px;border-radius:4px;background:#e4f0ff26;overflow:hidden;margin-top:26px}
+.loader i{display:block;width:38%;height:100%;border-radius:4px;background:var(--mint);animation:sweep 1.5s ease-in-out infinite alternate}
+@keyframes sweep{from{transform:translateX(-20%)}to{transform:translateX(190%)}}
+.column i{flex-shrink:0;border-radius:4px 4px 0 0;background:#bca8ffb0}
+.column.top i{background:var(--mint)}
+.column{position:relative;align-items:stretch}
+.column b{font:600 13px var(--mono);color:var(--mint);white-space:nowrap;align-self:center;margin-bottom:6px;width:0;display:flex;justify-content:center}
+.column:last-child b{justify-content:flex-end}.column:first-child b{justify-content:flex-start}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:22px}
+.facts div{border-top:1px solid var(--line);padding-top:12px}
+.facts strong{display:block;font:clamp(26px,2.7vw,44px)/1.1 Georgia,serif;color:var(--mint)}
+.facts span{font-size:14px;color:var(--muted)}
+.calendar{grid-template-columns:repeat(27,1fr);gap:3px;margin:6px 0 18px}
+.half{display:grid;grid-template-columns:repeat(6,1fr);font:12px var(--mono);color:var(--muted)}
+svg.daily{overflow:visible;width:100%;height:auto;margin-bottom:4px}
+.daily text{font:13px system-ui;fill:#cee1ef}
+.daily+.small{margin-bottom:22px}
+@media(min-width:761px){
+ body.detail .shade{background:linear-gradient(0deg,#040b1e 2%,#050b2085 35%,#050b2090 75%,#060f2360)}
+ .detail main{grid-template-columns:minmax(0,41fr) minmax(0,55fr);gap:4%;padding-block:1vh 2vh}
+ .detail #graphic{background:#071429c4;border:1px solid var(--line);border-radius:28px;padding:clamp(20px,2.3vw,38px);backdrop-filter:blur(7px)}
+ body[data-scene=Style] #graphic{background:none;border:0;padding:0;backdrop-filter:none}
+ .detail h1{font-size:clamp(48px,min(5.4vw,11vh),98px)}
+ .details{font-size:16px}.small{font-size:12px}
+ #orbit{max-height:56vh}
+ .timeline li+li{margin-top:16px}
+ .hist{height:clamp(150px,34vh,360px)}
+ .months div{font-size:15px}
+ #copy .chip{margin-top:16px}#copy .flex .chip{margin-top:0}
+ nav button{font-size:12px}
+}
+@media(max-width:760px){
+ .facts{gap:10px;margin-top:4px}.facts strong{font-size:22px}.facts div{padding-top:5px}.facts span{font-size:12px}
+ .tick{font-size:9px}.calendar{gap:2px;margin:3px 0 8px}
+ .daily+.small{margin-bottom:8px}.daily text{font-size:21px}
+}
 </style></head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas><canvas id="lights" aria-hidden="true"></canvas><div class="shade"></div>
 <div class="shell">
 <header>
 <div class="brand"><img id="logo" src="icons/logo.png" alt="Tokdash">Tokdash</div>
-<div class="switch" role="group">
-<button id="sample" aria-pressed="true" data-t="sample"></button>
-<button id="local" aria-pressed="false" data-t="local"></button>
-</div>
 <div class="actions">
 <select id="locale" data-label="language"><option value="en">English</option><option value="zh">中文</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="es">Español</option><option value="pt">Português</option></select>
 <button class="circle" id="sound" data-label="music" aria-pressed="false">♫</button>
@@ -344,6 +375,7 @@ const brands=new Map([
 ]);
 for(const [alias,key] of Object.entries({gemini:'gemini_cli',claude_code:'claude',copilot:'copilot_cli',pi:'pi_agent',antigravity:'antigravity_cli'}))brands.set(alias,brands.get(key));
 const toolLogo=k=>brands.get(k)?.[1];
+const offline=location.protocol==='file:';
 const publicDemo=document.documentElement.hasAttribute('data-demo');
 const allChapters=['Intro','Lineup','Overlap','Seasons','Models','Records','Projects','Rhythm','Cost','Awards','Style','Card'];
 let chapters=[], buttons=[];
@@ -363,9 +395,11 @@ const summaryText=(days,tools)=>lang==='en'?
 const escapeText = text => String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const rawName=k=>brands.get(k)?.[0]??k;
 const label=key=>toolLogo(key)?'<span class="tool-name"><img class="tool-logo" alt="" src="'+toolLogo(key)+'">'+escapeText(rawName(key))+'</span>':escapeText(rawName(key));
+const modelName=k=>escapeText(String(k).split('/').at(-1));
 const highlightHtml=(d,key)=>key==='tandem'?t('pair',...d.pair.map(label),d.pairDays):escapeText(highlight(d,key));
-const demo=summarize(sampleData());
-let data=demo, chapter=0, playing=false, elapsed=0, frameTime=0;
+// The hosted demo is the only place synthetic history is ever built or shown.
+const demo=publicDemo?summarize(sampleData()):null;
+let data=null, status=offline?'offline':'loading', chapter=0, playing=false, elapsed=0, frameTime=0;
 const shapes={
  'The Conductor':[[12,69],[30,42],[48,64],[70,32],[86,19],[70,32],[76,68],[48,64],[51,30],[30,42]],
  'The Explorer':[[50,9],[60,39],[83,50],[60,61],[50,91],[40,61],[17,50],[40,39],[50,9]],
@@ -393,21 +427,43 @@ function leadStory(d){
    longest>1?t('loyal',label(leaders[end]),longest,month(end-longest+1),month(end)):''].join(' ');
 }
 function orbit(d,final){
- const tools=final?d.tools:d.tools.slice(0,6);
+ const tools=d.tools.slice(0,final?10:6),rest=d.tools.length-tools.length;
  const circles=tools.map(([key,n],i)=>{
    const a=i*2*Math.PI/tools.length-.5;
    const x=260+Math.cos(a)*188,y=182+Math.sin(a)*127;
-   const r=(14+27*Math.sqrt(n/d.tools[0][1]))*Math.min(1,9/tools.length);
+   const r=final?17+13*Math.sqrt(n/d.tools[0][1]):19+27*Math.sqrt(n/d.tools[0][1]);
    const name=rawName(key);
    const caption=final?'':escapeText(name.length>15?name.slice(0,14)+'…':name)+' · '+pct(n/d.total);
    const badge=toolLogo(key)?'<circle cx="'+x+'" cy="'+y+'" r="'+r*.84+'" fill="#fff"/><image href="'+toolLogo(key)+'" x="'+(x-r*.6)+'" y="'+(y-r*.6)+'" width="'+r*1.2+'" height="'+r*1.2+'"/>':'';
    return '<g class="planet"><title>'+escapeText(name)+' · '+compact(n)+'</title><circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+palette[i%6]+'"/><ellipse cx="'+x+'" cy="'+y+'" rx="'+r*1.35+'" ry="'+r*.38+'" fill="none" stroke="#fff9" transform="rotate(-20 '+x+' '+y+')"/>'+badge+'<text x="'+x+'" y="'+(y+r+18)+'" text-anchor="middle">'+caption+'</text></g>';
  }).join('');
- return '<svg id="orbit" viewBox="-30 -20 580 420"><ellipse cx="260" cy="182" rx="188" ry="127" fill="none" stroke="#fff6" stroke-dasharray="3 7"/>'+circles+'<text x="260" y="185" text-anchor="middle" style="font-size:38px;fill:var(--mint)">'+compact(d.total)+'</text><text x="260" y="211" text-anchor="middle">'+t('tokens')+'</text></svg>';
+ return '<svg id="orbit" viewBox="-30 -20 580 420"><ellipse cx="260" cy="182" rx="188" ry="127" fill="none" stroke="#fff6" stroke-dasharray="3 7"/>'+circles+'<text x="260" y="185" text-anchor="middle" style="font-size:38px;fill:var(--mint)">'+compact(d.total)+'</text><text x="260" y="211" text-anchor="middle">'+t('tokens')+'</text>'+(final&&rest>0?'<text x="260" y="238" text-anchor="middle" style="fill:var(--muted)">'+t('more',rest)+'</text>':'')+'</svg>';
 }
 function histogram(values,format){
- const max=Math.max(...values)||1;
- return '<div class="hist">'+values.map((n,i)=>'<div class="column"><i title="'+format(n,i)+'" style="height:'+100*n/max+'%;background:'+(n===max?palette[0]:'#bca8ff99')+'"></i></div>').join('')+'</div><div class="axis">'+values.map((_,i)=>'<span class="tick">'+(values.length===12?i+1:i%4?'':i)+'</span>').join('')+'</div>';
+ const max=Math.max(...values)||1,year=values.length===12;
+ return '<div class="hist">'+values.map((n,i)=>'<div class="column'+(n===max?' top':'')+'"><i title="'+format(n,i)+'" style="height:'+88*n/max+'%"></i>'+(n===max?'<b>'+(year?usd(n):compact(n))+'</b>':'')+'</div>').join('')+'</div><div class="axis">'+values.map((_,i)=>'<span class="tick">'+(year?month(i):i%4?'':String(i).padStart(2,'0'))+'</span>').join('')+'</div>';
+}
+const facts=rows=>'<div class="facts">'+rows.map(([value,name])=>'<div><strong>'+value+'</strong><span>'+name+'</span></div>').join('')+'</div>';
+// Every day of the year, with the median and the busiest day called out.
+function dailyChart(d){
+ const {peak,median}=d.records,h=150,y=n=>h-(h-22)*n/peak.tokens;
+ return '<svg class="daily" viewBox="0 0 730 172" role="img" aria-label="'+t('byDay')+' · '+dayName(peak.day)+' · '+compact(peak.tokens)+'">'+
+   d.daily.map(({day,tokens})=>'<rect x="'+day*2+'" y="'+y(tokens)+'" width="1.7" height="'+(h-y(tokens))+'" fill="'+(day===peak.day?'#ffd083':'var(--mint)')+'" opacity="'+(day===peak.day?1:.72)+'"/>').join('')+
+   '<line x1="0" x2="730" y1="'+y(median)+'" y2="'+y(median)+'" stroke="#fff" stroke-dasharray="5 5" opacity=".7"/>'+
+   '<text x="'+Math.min(660,Math.max(40,peak.day*2))+'" y="14" text-anchor="middle" style="fill:#ffd083">'+compact(peak.tokens)+'</text>'+
+   Array.from({length:12},(_,i)=>'<text x="'+(i*61+30)+'" y="169" text-anchor="middle">'+month(i)+'</text>').join('')+
+   '</svg><div class="small">- - '+t('medianDaily')+' · '+compact(median)+'</div>';
+}
+// Two half-year blocks give each day room to be seen.
+function yearGrid(d){
+ return [[0,181],[181,365]].map(([start,end])=>{
+   const offset=(start+3)%7,months=start?[6,7,8,9,10,11]:[0,1,2,3,4,5];
+   return '<div class="half">'+months.map(m=>'<span>'+month(m)+'</span>').join('')+'</div><div class="calendar">'+
+     '<i></i>'.repeat(offset)+Array.from({length:end-start},(_,i)=>{
+       const day=start+i,n=d.calendar.get(day)||0;
+       return '<i title="'+dayName(day)+' · '+n+'" style="animation-delay:'+(playing?day*11:day*2)+'ms;background:'+(n?palette[Math.min(n,3)-1]:'#a6c2ea22')+'"></i>';
+     }).join('')+'</div>';
+ }).join('');
 }
 let raceMonth=-1;
 function runRace(i){
@@ -425,7 +481,23 @@ function runRace(i){
    el.querySelector('i').style.width=100*n/(values.get(order[0])||1)+'%';
  });
 }
+// Everything the player can say before it has a year to show.
+function renderStatus(){
+ const text={loading:['loading',''],error:['error','errorHint'],empty:['empty',''],offline:['hook','openFiles']}[status];
+ document.body.classList.remove('detail');
+ document.body.dataset.scene='Status';
+ $('copy').innerHTML='<div class="eyebrow">2026 '+t('Intro')+'</div><h1 class="status">'+t(text[0])+'</h1><p id="statusHint">'+(text[1]?t(text[1]):'')+'</p>'+
+   (status==='loading'?'<div class="loader" aria-hidden="true"><i></i></div>':
+    '<button class="primary" id="statusAction">'+t(status==='offline'?'import':'retry')+'</button>');
+ $('graphic').innerHTML='';
+ if($('statusAction'))$('statusAction').onclick=()=>status==='offline'?$('files').click():loadOwn();
+ for(const id of ['prev','play','next','share'])$(id).disabled=true;
+ document.querySelector('footer').hidden=true;
+}
 function render(){
+ if(!data)return renderStatus();
+ document.querySelector('footer').hidden=false;
+ for(const id of ['play','share'])$(id).disabled=false;
  const d=data, [leader]=d.tools[0], days=d.calendar.size;
  const span=dayName(d.first)+' – '+dayName(d.last)+' · 2026';
  const src=d.fixture?t('sample'):t('machines')+' × '+d.machines+(d.duplicates?' · '+t('mirrors')+' '+d.duplicates:'');
@@ -451,24 +523,20 @@ function render(){
    title=big(d.overlap||days)+'<br>'+t(d.overlap?'mix':'days');
    body=d.pair?t('pair',...d.pair.map(label),d.pairDays):t('streak')+' · '+d.streak;
    info=d.overlap?t('overlap',pct(d.overlap/days)):'';
-   chart='<div class="row small">'+[0,3,6,9,11].map(m=>'<span>'+month(m)+'</span>').join('')+'</div><div class="calendar">'+
-     '<i></i>'.repeat(3)+Array.from({length:365},(_,day)=>{
-       const n=d.calendar.get(day)||0;
-       return '<i title="'+dayName(day)+' · '+n+'" style="animation-delay:'+(playing?day*11:day*2)+'ms;background:'+(n?palette[Math.min(n,3)-1]:'#a6c2ea22')+'"></i>';
-     }).join('')+'</div><div class="legend">'+['one','two','three'].map((l,i)=>'<span><i class="dot" style="background:'+palette[i]+'"></i>'+t(l)+'</span>').join('')+'</div>';
+   chart=yearGrid(d)+'<div class="legend">'+['one','two','three'].map((l,i)=>'<span><i class="dot" style="background:'+palette[i]+'"></i>'+t(l)+'</span>').join('')+'</div>';
    break;
  case 'Seasons':
    title=big(month(d.peak))+'<br>'+t('peak');
    body=leadStory(d);
    info=t('race')+' · '+compact(d.volumes[d.peak])+' · '+label(rank(d.monthly[d.peak])[0][0]);
-   chart='<p id="raceTitle"></p><div id="race" class="race">'+d.tools.map(([k],i)=>'<div class="runner"><div class="row"><span>'+label(k)+'</span><b></b></div><div class="track"><i style="background:'+palette[i%6]+'"></i></div></div>').join('')+'</div><input id="scrub" aria-label="'+t('race')+'" type="range" min="0" max="11">';
+   chart='<p id="raceTitle"></p><div id="race" class="race">'+d.tools.map(([k],i)=>'<div class="runner"><div class="row"><span>'+label(k)+'</span><b></b></div><div class="track"><i style="background:'+palette[i%6]+'"></i></div></div>').join('')+'</div><input id="scrub" aria-label="'+t('race')+'" type="range" min="0" max="11"><div class="axis">'+Array.from({length:12},(_,i)=>'<span class="tick">'+month(i)+'</span>').join('')+'</div>';
    break;
  case 'Models':{
    const known=d.models.filter(k=>k&&k!=='unknown');
-   title=big(escapeText(d.model));
+   title=big(modelName(d.model));
    body=t('topModel');
-   if(known[0]!==known.at(-1))info=t('evolve',escapeText(known[0]),escapeText(known.at(-1)));
-   chart='<div class="months">'+d.models.map((key,i)=>'<div><b>'+month(i)+'</b>'+escapeText(key&&key!=='unknown'?key:'—')+'</div>').join('')+'</div>';
+   if(known[0]!==known.at(-1))info=t('evolve',modelName(known[0]),modelName(known.at(-1)));
+   chart='<div class="months">'+d.models.map((key,i)=>'<div><b>'+month(i)+'</b>'+(key&&key!=='unknown'?modelName(key):'—')+'</div>').join('')+'</div>';
    break;
  }
  case 'Records':{
@@ -477,12 +545,13 @@ function render(){
    body=compact(peak.tokens)+' '+t('tokens')+'. ';
    if(d.volumes[0] && peak.day>30 && peak.tokens>d.volumes[0])body+=t('january');
    else if(days>=3&&peak.tokens/median>=1.1)body+=t('median',(peak.tokens/median).toLocaleString(lang,{maximumFractionDigits:1}));
-   if(d.previous) info=(d.total>=d.previous?'+':'')+pct(d.total/d.previous-1)+' '+t('yoy');
+   // Logs kept from only part of last year would claim growth in the thousands of percent.
+   if(d.previous&&d.total/d.previous<=10) info=(d.total>=d.previous?'+':'')+pct(d.total/d.previous-1)+' '+t('yoy');
    const most=Math.max(...d.calendar.values());
    const events=[[d.first,t('first')],[crossing,t('milestone',compact(target))]];
    if(most>1)events.push([[...d.calendar].find(([,v])=>v===most)[0],t('widest',most)]);
    if(days>=100)events.push([[...d.calendar.keys()][99],t('hundred')]);
-   chart='<ol class="timeline">'+events.sort(([a],[b])=>a-b).map(([date,event])=>'<li><time>'+dayName(date)+'</time><span>'+event+'</span></li>').join('')+'</ol>';
+   chart=dailyChart(d)+'<ol class="timeline">'+events.sort(([a],[b])=>a-b).map(([date,event])=>'<li><time>'+dayName(date)+'</time><span>'+event+'</span></li>').join('')+'</ol>';
    break;
  }
  case 'Projects':{
@@ -500,16 +569,14 @@ function render(){
    const hour=d.hours.indexOf(Math.max(...d.hours));
    title=big(t(d.weekend>=.5?'weekend':hour<5||hour>=22?'night':hour<12?'morning':hour<18?'afternoon':'evening'));
    body=t('peakHour')+' · '+String(hour).padStart(2,'0')+':00';
-   info=t('streak')+' · '+d.streak+'<br>'+t('weekends')+' · '+pct(d.weekend);
-   chart=histogram(d.hours,(n,i)=>i+':00 · '+compact(n));
+   chart=histogram(d.hours,(n,i)=>i+':00 · '+compact(n))+facts([[d.streak,t('streak')],[pct(d.weekend),t('weekends')]]);
    break;
  }
  case 'Cost':{
    const amount=d.costs.reduce((a,b)=>a+b);
    title=big(amount?usd(amount):'—');
    body=t('estimate');
-   info=t('cache')+' · '+(d.cacheShare===null?'—':pct(d.cacheShare));
-   chart=histogram(d.costs,(n,i)=>month(i)+' · '+usd(n));
+   chart=histogram(d.costs,(n,i)=>month(i)+' · '+usd(n))+facts([[d.cacheShare===null?'—':pct(d.cacheShare),t('cache')],[usd(amount/days),t('perDay')]]);
    break;
  }
  case 'Awards':
@@ -538,7 +605,7 @@ function render(){
  document.body.dataset.scene=name;
  document.body.style.setProperty('--shift',(-chapter*1.2)+'%');
  document.body.style.setProperty('--hue',(chapter*14)+'deg');
- $('copy').innerHTML='<div class="eyebrow">2026 '+t(name)+'</div><h1>'+title+'</h1><p>'+body+'</p><div class="details">'+info+'</div><div class="small">'+src+' · '+span+'</div>'+action;
+ $('copy').innerHTML='<div class="eyebrow">2026 '+t(name)+'</div><h1>'+title+'</h1><p>'+body+'</p>'+(info?'<div class="details">'+info+'</div>':'')+'<div class="small">'+src+' · '+span+'</div>'+action;
  $('graphic').innerHTML=chart;
  document.body.style.setProperty('--mint',styles[d.profile][0]);
  drawPlayerPortrait();
@@ -578,6 +645,7 @@ function render(){
  if(playing)chime(chapter);
 }
 function buildNav(){
+ if(!data)return;
  chapters=allChapters.filter(name=>(name!=='Projects'||data.projects.length)&&(name!=='Models'||(data.model&&data.model!=='unknown')));
  const featured=data.discoveries.slice(0,2).map(x=>x.chapter);
  chapters=['Intro',...featured,...chapters.filter(x=>x!=='Intro'&&!featured.includes(x))];
@@ -596,6 +664,7 @@ function progress(){
  buttons.forEach((b,i)=>b.style.setProperty('--progress',i<chapter?1:i>chapter?0:playing?elapsed/duration:1));
 }
 function updatePlay(){
+ if(!data)return;
  const kind=chapter===chapters.length-1?'replay':playing?'pause':reduced.matches?'next':'play';
  $('play').innerHTML=icon(kind);
  $('play').dataset.icon=kind;
@@ -627,9 +696,8 @@ document.addEventListener('keydown',e=>{
 });
 function pause(){playing=false;updatePlay()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
-let pending,saved=[],audio,requestDashboard;
+let pending,saved=[],audio,sources=[{label:'',read:readDirect}];
 const pristine='<!doctype html>'+document.documentElement.outerHTML;
-const offline=location.protocol==='file:';
 function chime(index,dest){
  if(!audio||audio.state!=='running')return;
  const root=[146.83,110,130.81,98][index%4];
@@ -649,26 +717,24 @@ $('sound').onclick=async()=>{
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&audio)$('sound').click()});
 function select(next,files=[]){
- for(const check of document.querySelectorAll('#private input'))check.checked=next===demo&&check.id==='allowtools';
+ for(const check of document.querySelectorAll('#private input'))check.checked=publicDemo&&next===demo&&check.id==='allowtools';
  resetPersonal();
- data=next;saved=files;
+ data=next;saved=files;status='ready';
  buildNav();
  $('notice').textContent='';
  $('backup').disabled=!saved.length;
- $('sample').setAttribute('aria-pressed',String(next===demo));
- $('local').setAttribute('aria-pressed',String(next!==demo));
  go(0);
 }
-function attachDashboard(count,request,close,localOnly=false){
- requestDashboard=request;
+// The dashboard hands over the selected machines, each with its own reader.
+function attachDashboard(machines,close){
  $('exit').hidden=false;
  $('exit').onclick=close;
- $('local').dataset.count=count;
- if(count>1)$('local').textContent=t('local')+' × '+count;
- if(localOnly&&!publicDemo)$('local').click();
+ if(publicDemo)return;
+ sources=machines;
+ return loadOwn();
 }
 function validate(p,year){
- const replay=p.replay_entries??p.replay;
+ const replay=p.replay_groups??p.replay_entries??p.replay;
  if(!Array.isArray(replay)||replay.some(row=>{
    if(!Array.isArray(row)||![9,11].includes(row.length)||row.length!==replay[0].length)return true;
    if(row.length===11 && (typeof row[9]!=='string'||!/^[0-9a-f]{32}$/.test(row[9])||
@@ -682,23 +748,35 @@ function validate(p,year){
    tokens:Number.isSafeInteger(tokens)?tokens:0,
    active_days:Number.isInteger(active_days)&&active_days>=0&&active_days<=365?active_days:0
  }));
- return {replay,projects:{projects},timezone:String(p.timezone),fixture:!!p.fixture};
+ return {replay,grouped:!!(p.replay_groups||p.grouped),projects:{projects},timezone:String(p.timezone),fixture:!!p.fixture};
 }
 function loadFiles(files){
  const machines=files.flat().map(f=>{
    if(f.version!==1)throw Error();
    return {version:1,current:validate(f.current,2026),prior:f.prior?validate(f.prior,2025):null,through:f.through};
  });
- if(!machines.length||new Set(machines.map(f=>f.current.timezone)).size!==1)throw Error();
+ if(!machines.length)throw Error();
+ for(const key of ['current','prior']){
+   const all=machines.map(f=>f[key]).filter(Boolean);
+   // Entries match entries and groups match groups. Fold when a selection has both.
+   if(all.some(p=>p.grouped))for(const p of all)if(!p.grouped&&p.replay[0]?.length===11){
+     p.replay=RecapData.groupEntries(p.replay);p.grouped=true;
+   }
+ }
+ const used=machines.filter(f=>f.current.replay.length);
  const payload=RecapData.combine(machines.map(f=>f.current));
  if(machines.every(f=>f.prior)&&new Set(machines.map(f=>f.through)).size===1){
    const prior=RecapData.combine(machines.map(f=>f.prior));
    payload.previous=prior.hourly.buckets.reduce((s,b)=>s+b.tokens,0);
  }
  const next=summarize(payload);
- if(next)select(next,machines);
- else $('notice').textContent=t('empty');
+ if(next){
+   select(next,machines);
+   if(new Set(used.map(f=>f.current.timezone)).size>1)note(t('mixedZones'));
+ }else if(data)$('notice').textContent=t('empty');
+ else{status='empty';render()}
 }
+function note(text){$('notice').textContent=[$('notice').textContent,text].filter(Boolean).join(' ')}
 $('notice').onclick=()=>{$('notice').textContent=''};
 // Both sources may finish after another selection or after an export opens.
 // Invalidate outstanding reads even if the underlying API cannot be cancelled.
@@ -708,39 +786,72 @@ function cancelLoad(){
  pending=null;
  $('notice').textContent='';
 }
-async function readRecap(read){
+async function readRecap(read,failure='error'){
  cancelLoad();
  pause();
  const request=pending=new AbortController();
- $('notice').textContent=t('loading');
+ if(data)$('notice').textContent=t('loading');
+ else{status='loading';render()}
  try{
    const files=await read(request.signal);
    if(!request.signal.aborted)loadFiles(files);
  }catch{
-   if(!request.signal.aborted)$('notice').textContent=t('error');
+   if(request.signal.aborted)return;
+   if(data)$('notice').textContent=t(failure);
+   else{
+     status=offline?'offline':'error';render();
+     if(failure!=='error')$('notice').textContent=t(failure);
+   }
  }finally{
    if(pending===request)pending=null;
  }
 }
-$('sample').onclick=()=>{cancelLoad();select(demo)};
-$('local').onclick=async()=>{
- if(offline){$('files').click();return}
- return readRecap(readDashboard);
-};
-async function readDashboard(signal){
+async function loadOwn(){
+ let missing=[];
+ const slow=setTimeout(()=>{if(status==='loading'&&$('statusHint'))$('statusHint').textContent=t('slow')},8000);
+ await readRecap(async signal=>{
+   const result=await readMachines(signal);
+   missing=result.missing;
+   return result.files;
+ });
+ clearTimeout(slow);
+ if(data&&missing.length)note(t('skipped',missing.join(', ')));
+}
+// A cold history answers 503 until its first scan ends, which can take minutes.
+async function readDirect(path,signal){
+ for(let attempt=0;;attempt++){
+   const response=await fetch('..'+path,{signal,cache:'no-store',mode:'same-origin'});
+   if(response.ok)return response.json();
+   if(response.status!==503||attempt>=75)throw Object.assign(Error(),{status:response.status});
+   await new Promise(done=>setTimeout(done,Math.min(5000,1000*(attempt+1))));
+   signal.throwIfAborted();
+ }
+}
+async function readMachines(signal){
  const now=new Date();
  const through=now.getFullYear()===2026?String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0'):'12-31';
- async function annual(year){
-   const path='/api/insights?date_from='+year+'-01-01&date_to='+year+'-'+through+'&facets=replay_entries'+(year===2026?',projects':'')+'&include_project_names=false';
-   if(requestDashboard)return requestDashboard(path);
-   const response=await fetch('..'+path,{signal,cache:'no-store',mode:'same-origin'});
-   if(!response.ok)throw Error();
-   return [await response.json()];
+ async function annual(source,year,facet){
+   const payload=await source.read('/api/insights?date_from='+year+'-01-01&date_to='+year+'-'+through+'&facets='+facet+(year===2026?',projects':'')+'&include_project_names=false',signal);
+   // A dropped connection can surface as an empty body.
+   if(!payload)throw Error();
+   return validate(payload,year);
  }
- const current=await annual(2026);
- if(signal.aborted)return;
- const prior=await annual(2025).catch(()=>[]);
- return current.map((p,i)=>({current:p,prior:prior[i],version:1,through}));
+ async function machine(source){
+   let facet='replay_groups',current;
+   try{current=await annual(source,2026,facet)}
+   catch(error){
+     // Tokdash 2.8.3 only knows the much larger per-entry form.
+     if(error?.status!==400)throw error;
+     facet='replay_entries';
+     current=await annual(source,2026,facet);
+   }
+   const prior=await annual(source,2025,facet).catch(()=>null);
+   return {version:1,current,prior,through};
+ }
+ const results=await Promise.allSettled(sources.map(machine));
+ const files=results.filter(r=>r.status==='fulfilled').map(r=>r.value);
+ if(!files.length)throw results[0].reason;
+ return {files,missing:sources.filter((_,i)=>results[i].status==='rejected').map(s=>s.label)};
 }
 $('backup').onclick=()=>download(new Blob([JSON.stringify(saved)],{type:'application/json'}),'tokdash-private-2026.json');
 $('load').onclick=()=>$('files').click();
@@ -749,7 +860,7 @@ $('files').onchange=async e=>{
  if(!files.length)return;
  $('prefs').close();
  e.target.value='';
- await readRecap(()=>Promise.all(files.map(async file=>JSON.parse(await file.text()))));
+ await readRecap(()=>Promise.all(files.map(async file=>JSON.parse(await file.text()))),'fileError');
 };
 $('offline').hidden=offline;
 $('offline').onclick=async()=>{
@@ -782,7 +893,7 @@ $('offline').onclick=async()=>{
    download(new Blob([html],{type:'text/html'}),'tokdash-replay-offline.html');
  }catch{$('prefs').close();$('notice').textContent=t('fail')}
 };
-$('settings').onclick=()=>{cancelLoad();pause();$('prefs').showModal()};
+$('settings').onclick=()=>{pause();$('prefs').showModal()};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 function options(id,keys){
  const selected=$(id).value;
@@ -794,7 +905,6 @@ function translate(){
  document.title=t('hook')+' · Tokdash';
  $('locale').value=lang;
  document.querySelectorAll('[data-t]').forEach(el=>el.textContent=t(el.dataset.t));
- if(Number($('local').dataset.count)>1)$('local').textContent+=' × '+$('local').dataset.count;
  document.querySelectorAll('[data-label]').forEach(el=>{
    el.title=t(el.dataset.label);el.setAttribute('aria-label',el.title);
  });
@@ -807,7 +917,7 @@ function translate(){
  for(const key of ['tools','Models','Projects','Cost']){
    const label=document.createElement('label'),check=document.createElement('input');
    check.type='checkbox';check.id='allow'+key;
-   check.checked=data===demo&&key==='tools';
+   check.checked=!!data&&data===demo&&key==='tools';
    label.append(check,t(key));$('private').append(label);
  }
  updateCards();
@@ -966,7 +1076,7 @@ addEventListener('resize',resize);
 reduced.addEventListener('change',()=>{pause();render();resize()});
 if(publicDemo){
  // The hosted preview is fully synthetic, with no data or model connections.
- for(const id of ['local','aiPanel','backup','load','warning','offline'])$(id).hidden=true;
+ for(const id of ['aiPanel','backup','load','warning','offline'])$(id).hidden=true;
  $('files').disabled=true;
 }
 translate();
@@ -974,7 +1084,13 @@ connectSharing();
 setupLetter();
 if(publicDemo)$('generate').disabled=true;
 resize();
-select(demo);
+$('backup').disabled=true;
+if(publicDemo)select(demo);
+else{
+ render();
+ // Inside the dashboard the parent page supplies the machines first.
+ if(!offline&&!new URLSearchParams(location.search).has('embed'))loadOwn();
+}
 requestAnimationFrame(tick);
 </script>
 </body>

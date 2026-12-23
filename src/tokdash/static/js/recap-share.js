@@ -406,6 +406,7 @@ function poster(canvas,back,page,phase=1){
 const frames=['surprise','Overlap','Lineup','Card','Identity'];
 function updateCards(){
  const page=$('page'),current=page.value;
+ if(!data)return;
  const covers=discovery(data)?['surprise','Style']:['Style'];
  if(!covers.includes(frames[0]))frames[0]='Style';
  const labels={Overlap:'Overlap',Lineup:'shareByTool',Card:'Rhythm',Identity:'Identity'};
@@ -424,6 +425,7 @@ function refresh(){
  $('studioStatus').textContent='';
 }
 async function openStudio(){
+ if(!data)return;
  cancelLoad();
  pause();
  const snapshot=data;

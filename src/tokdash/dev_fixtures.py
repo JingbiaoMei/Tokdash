@@ -23,6 +23,7 @@ from .insights import (
     _fold_daily,
     _fold_tool_days,
     _fold_replay,
+    _fold_replay_groups,
     _fold_heatmap,
     _fold_hourly,
     _fold_weekday,
@@ -1130,25 +1131,26 @@ def dense_insights(
         result["daily"] = _fold_daily(rows)
     if "tool_days" in selected:
         result["tool_days"] = _fold_tool_days(rows)
-    if "replay_entries" in selected:
+    if "replay_entries" in selected or "replay_groups" in selected:
         # Each synthetic group stands in for one uniquely addressable entry.
         # IDs stay the same whether project attribution is requested or not.
         rng = _rng(seed, "insights:replay-projects")
         refs = range(len(FIXTURE_PROJECTS) + 1)
         weights = [FIXTURE_PROJECT_GAP + FIXTURE_UNATTRIBUTED_SHARE]
         weights.extend(share for _, share in FIXTURE_PROJECTS)
-        result["replay_entries"] = _fold_replay(
-            (
-                dict(
-                    row,
-                    entry_key=f"{seed}:{row['day']}:{index}",
-                    project_ref=rng.choices(refs, weights)[0] if "projects" in selected else 0,
-                    entries=1,
-                )
-                for index, row in enumerate(rows)
-            ),
-            per_entry=True,
-        )
+        entries = [
+            dict(
+                row,
+                entry_key=f"{seed}:{row['day']}:{index}",
+                project_ref=rng.choices(refs, weights)[0] if "projects" in selected else 0,
+                entries=1,
+            )
+            for index, row in enumerate(rows)
+        ]
+        if "replay_entries" in selected:
+            result["replay_entries"] = _fold_replay(entries, per_entry=True)
+        if "replay_groups" in selected:
+            result["replay_groups"] = _fold_replay_groups(entries)
     if "replay" in selected:
         result["replay"] = _fold_replay(rows)
 

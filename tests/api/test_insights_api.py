@@ -459,6 +459,24 @@ def test_replay_entries_hide_identity_and_keep_partial_mirrors_matchable(tmp_pat
     assert "replay_entries" not in insights.DEFAULT_FACETS
 
 
+def test_replay_groups_sum_entries_and_match_across_machines(fixture_payload):
+    row = {
+        "day": "2026-03-01", "hour": 9, "source": "codex", "model": "m", "tokens": 10, "cost": 0.5,
+        "cached": 2, "prompt": 5, "entries": 1, "project_ref": 1,
+    }
+    rows = [dict(row, entry_key=str(i)) for i in range(3)] + [dict(row, entry_key="x", project_ref=2)]
+    groups = insights._fold_replay_groups(rows)
+    assert [g[4:9] + g[10:] for g in groups] == [[30, 1.5, 6, 15, 3, 1], [10, 0.5, 2, 5, 1, 2]]
+    assert all(len(g) == 11 and len(g[9]) == 32 for g in groups)
+    # Scan order, prices and local project numbers do not change the identity.
+    mirror = [dict(r, cost=9, project_ref=7) for r in reversed(rows[:3])]
+    assert insights._fold_replay_groups(mirror)[0][9] == groups[0][9]
+    assert insights._fold_replay_groups(rows[:2])[0][9] != groups[0][9]
+    assert insights._fold_replay_groups([dict(row, tokens=0)]) == []
+    assert "replay_groups" not in insights.DEFAULT_FACETS
+    assert sum(g[4] for g in fixture_payload["replay_groups"]) == fixture_payload["totals"]["tokens"]
+
+
 def test_replay_counts_each_project_date_once_and_hides_names():
     class Store:
         def session_project_map(self):

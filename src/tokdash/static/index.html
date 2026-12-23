@@ -1283,6 +1283,18 @@
     .overview-profile-eyebrow{display:flex;align-items:center;gap:7px;color:var(--color-secondary);font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;}.overview-profile-eyebrow::before{content:"";width:3px;height:14px;border-radius:999px;background:color-mix(in srgb,var(--color-secondary) 72%,var(--color-border));}
     .overview-profile-copy h2{margin-top:7px;font-size:19px;font-weight:850;letter-spacing:-.025em;line-height:1.15;text-wrap:balance;}
     .overview-profile-copy p{margin-top:4px;color:var(--color-muted);font-size:12px;line-height:1.4;}
+    .recap-banner{position:relative;display:flex;align-items:center;border-radius:16px;overflow:hidden;color:#fffbef;background:radial-gradient(ellipse 50% 130% at 78% 0%,#38c9a466,transparent),radial-gradient(ellipse 40% 120% at 58% 0%,#8b6dff59,transparent),linear-gradient(100deg,#071022,#10294d 60%,#1d3a63);}
+    .recap-banner[hidden]{display:none;}
+    .recap-banner-link{flex:1;min-width:0;display:flex;align-items:center;gap:14px;padding:14px 8px 14px 20px;color:inherit;text-decoration:none;}
+    .recap-banner-mark{font-size:24px;line-height:1;color:#9ef9dc;}
+    .recap-banner-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:1.4;color:#d5e2f2;}
+    .recap-banner-copy strong{font-size:16px;color:#fffbef;}
+    .recap-banner-cta{flex:none;padding:8px 16px;border-radius:999px;background:#9ef9dc;color:#082137;font-size:13px;font-weight:700;white-space:nowrap;transition:background .16s ease;}
+    .recap-banner-link:hover .recap-banner-cta{background:#fff;}
+    .recap-banner-link:focus-visible,#yearRecapBannerDismiss:focus-visible{outline:3px solid #ffc96e;outline-offset:-4px;border-radius:14px;}
+    #yearRecapBannerDismiss{flex:none;width:44px;height:44px;margin-right:6px;border:0;background:transparent;color:#d5e2f2;font-size:22px;line-height:1;cursor:pointer;}
+    #yearRecapBannerDismiss:hover{color:#fff;}
+    @media(max-width:560px){.recap-banner-link{padding-left:14px;gap:10px}.recap-banner-mark{display:none}.recap-banner-copy>span{display:none}.recap-banner-copy strong{font-size:14px}.recap-banner-cta{padding:7px 12px}}
     .overview-profile-open{display:inline-flex;align-items:center;gap:7px;width:max-content;margin-top:12px;padding:7px 0;border:0;background:transparent;box-shadow:none;color:var(--color-primary);font:inherit;font-size:12px;font-weight:800;cursor:pointer;transition:color .16s ease,transform .16s ease;}
     .overview-profile-open span:last-child{font-size:16px;line-height:1;transition:transform .16s ease;}
     .overview-profile-open:is(:hover,:focus-visible){color:color-mix(in srgb,var(--color-primary) 76%,var(--color-secondary));transform:translateX(1px);}.overview-profile-open:is(:hover,:focus-visible) span:last-child{transform:translateX(3px);}
@@ -3475,6 +3487,19 @@
   <!-- Main Viewport -->
   <div class="flex-1 min-w-0 flex flex-col min-h-screen overflow-x-hidden dashboard-main">
     <div class="w-full max-w-[1680px] mx-auto p-4 sm:p-6 lg:p-8 space-y-4">
+
+      <!-- Seasonal shortcut to the year recap. Shown by the recap script below. -->
+      <aside id="yearRecapBanner" class="recap-banner" aria-labelledby="yearRecapBannerTitle" hidden>
+        <a id="bannerRecapLink" class="recap-banner-link" target="_blank" rel="noopener">
+          <span class="recap-banner-mark" aria-hidden="true">✦</span>
+          <span class="recap-banner-copy">
+            <strong id="yearRecapBannerTitle" data-i18n="yearRecapBannerTitle">Your 2026 Recap is ready</strong>
+            <span data-i18n="yearRecapBannerText">Your busiest days, favorite tools and coding style, from your own data.</span>
+          </span>
+          <span class="recap-banner-cta"><span data-i18n="yearRecapBannerOpen">Watch recap</span> <span aria-hidden="true">→</span></span>
+        </a>
+        <button id="yearRecapBannerDismiss" type="button" data-i18n-aria="yearRecapBannerDismiss" aria-label="Hide recap banner">×</button>
+      </aside>
 
       <!-- Top bar -->
       <header class="surface p-5 sm:p-6 mb-4">
@@ -5812,18 +5837,29 @@
                 frame.style.cssText = 'border:0;width:100%;height:100%;display:block';
                 frame.title = document.getElementById('yearRecapLink').textContent;
                 const servers = localOnly ? [localHost()] : selectedServers();
-                frame.src = recapPage + '?lang=' + encodeURIComponent(currentLang);
+                frame.src = recapPage + '?embed=1&lang=' + encodeURIComponent(currentLang);
                 frame.addEventListener('load', () => {
-                  frame.contentWindow.attachDashboard?.(servers.length, async path => {
-                    if (!path.startsWith('/api/insights?')) throw Error();
-                    return Promise.all(servers.map(server => fetchJsonWithRetry(server, path)));
-                  }, () => player.close(), localOnly);
+                  // One reader per machine, so an unreachable or outdated one can be left
+                  // out by name. A cold history answers 503 for minutes; keep polling
+                  // like the active-time card does, until the player closes.
+                  frame.contentWindow.attachDashboard?.(servers.map(server => ({
+                    label: server.label || server.id,
+                    read: (path, signal) => {
+                      if (!path.startsWith('/api/insights?')) throw Error();
+                      return fetchJsonWithRetry(server, path, {}, {
+                        attempts: 75,
+                        baseDelayMs: 1000,
+                        maxDelayMs: 5000,
+                        shouldContinue: () => frame.isConnected && !signal.aborted,
+                      });
+                    },
+                  })), () => player.close());
                 }, {once:true});
                 player.replaceChildren(frame);
                 player.addEventListener('close', () => frame.remove(), {once:true});
                 player.showModal();
               }
-              for (const id of ['overviewRecapLink', 'yearRecapLink']) {
+              for (const id of ['bannerRecapLink', 'overviewRecapLink', 'yearRecapLink']) {
                 const link = document.getElementById(id);
                 link.href = recapPage;
                 link.addEventListener('click', event => {
@@ -5832,6 +5868,19 @@
                   openRecap();
                 });
               }
+              // December and January only. Dismissal lasts for this recap year.
+              (() => {
+                const banner = document.getElementById('yearRecapBanner');
+                const key = 'tokdash-recap-banner-dismissed';
+                const now = new Date();
+                let dismissed = null;
+                try { dismissed = localStorage.getItem(key); } catch (_error) {}
+                banner.hidden = dismissed === '2026' || now < new Date(2026, 11, 1) || now >= new Date(2027, 1, 1);
+                document.getElementById('yearRecapBannerDismiss').addEventListener('click', () => {
+                  banner.hidden = true;
+                  try { localStorage.setItem(key, '2026'); } catch (_error) {}
+                });
+              })();
               // A link from a companion can target the serving machine without
               // modifying the dashboard's saved multi-server selection.
               document.addEventListener('DOMContentLoaded', () => {
@@ -8469,6 +8518,10 @@
         usageReportPeriodMonth: 'Month',
         usageReportPeriodYear: 'Year',
         yearRecap: '2026 Recap',
+        yearRecapBannerTitle: 'Your 2026 Recap is ready',
+        yearRecapBannerText: 'Your busiest days, favorite tools and coding style, from your own data.',
+        yearRecapBannerOpen: 'Watch recap',
+        yearRecapBannerDismiss: 'Hide recap banner',
         usageReportChipThisWeek: 'This week',
         usageReportChipLastWeek: 'Last week',
         usageReportChipWeeksAgo: '{n} weeks ago',
@@ -9302,6 +9355,10 @@
         usageReportPeriodMonth: '月',
         usageReportPeriodYear: '年',
         yearRecap: '2026 年度回顾',
+        yearRecapBannerTitle: '你的 2026 年度回顾已就绪',
+        yearRecapBannerText: '用你自己的数据，看看最忙的日子、常用工具和编程风格。',
+        yearRecapBannerOpen: '查看回顾',
+        yearRecapBannerDismiss: '隐藏回顾横幅',
         usageReportChipThisWeek: '本周',
         usageReportChipLastWeek: '上周',
         usageReportChipWeeksAgo: '{n} 周前',
@@ -10136,6 +10193,10 @@
         usageReportPeriodMonth: '月',
         usageReportPeriodYear: '年',
         yearRecap: '2026 年の振り返り',
+        yearRecapBannerTitle: '2026 年の振り返りができました',
+        yearRecapBannerText: '自分のデータから、忙しかった日やよく使ったツール、開発スタイルを確認できます。',
+        yearRecapBannerOpen: '振り返りを見る',
+        yearRecapBannerDismiss: 'バナーを非表示',
         usageReportChipThisWeek: '今週',
         usageReportChipLastWeek: '先週',
         usageReportChipWeeksAgo: '{n} 週間前',
@@ -10970,6 +11031,10 @@
         usageReportPeriodMonth: '월',
         usageReportPeriodYear: '년',
         yearRecap: '2026년 돌아보기',
+        yearRecapBannerTitle: '2026년 돌아보기가 준비됐어요',
+        yearRecapBannerText: '내 데이터로 가장 바빴던 날, 자주 쓴 도구, 코딩 스타일을 확인하세요.',
+        yearRecapBannerOpen: '돌아보기',
+        yearRecapBannerDismiss: '배너 숨기기',
         usageReportChipThisWeek: '이번 주',
         usageReportChipLastWeek: '지난주',
         usageReportChipWeeksAgo: '{n}주 전',
@@ -11804,6 +11869,10 @@
         usageReportPeriodMonth: 'Mes',
         usageReportPeriodYear: 'Año',
         yearRecap: 'Resumen de 2026',
+        yearRecapBannerTitle: 'Tu resumen de 2026 está listo',
+        yearRecapBannerText: 'Tus días más activos, herramientas favoritas y estilo, con tus propios datos.',
+        yearRecapBannerOpen: 'Ver resumen',
+        yearRecapBannerDismiss: 'Ocultar aviso del resumen',
         usageReportChipThisWeek: 'Esta semana',
         usageReportChipLastWeek: 'La semana pasada',
         usageReportChipWeeksAgo: 'Hace {n} semanas',
@@ -12638,6 +12707,10 @@
         usageReportPeriodMonth: 'Mês',
         usageReportPeriodYear: 'Ano',
         yearRecap: 'Retrospectiva 2026',
+        yearRecapBannerTitle: 'Sua retrospectiva 2026 está pronta',
+        yearRecapBannerText: 'Seus dias mais ativos, ferramentas favoritas e estilo, com seus próprios dados.',
+        yearRecapBannerOpen: 'Ver retrospectiva',
+        yearRecapBannerDismiss: 'Ocultar aviso da retrospectiva',
         usageReportChipThisWeek: 'Esta semana',
         usageReportChipLastWeek: 'A semana passada',
         usageReportChipWeeksAgo: 'Há {n} semanas',

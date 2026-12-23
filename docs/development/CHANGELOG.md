@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2.8.4 - 2026-12-24
+
+### Added
+
+- A banner at the top of the dashboard opens the **2026 Recap**. It shows from December 1 to January 31, and closing it hides it in that browser. (#344)
+
+### Changed
+
+- The recap opens on your own data, and the switch to sample data is gone. Charts label their peaks, the year has a daily chart, and long model names no longer carry a provider prefix. The Lineup and Seasons chapters are now called Tools and Months. (#344)
+
+### Fixed
+
+- The recap no longer downloads every usage record, which could be over 100 MB for a heavy year and could end in "unable to load". It now asks for hourly totals. The totals come from the new opt-in `replay_groups` facet of `/api/insights`, documented in `docs/reference/API.md`; servers on 2.8.3 are still read the old way. (#344)
+- One server that is offline, outdated or in another time zone no longer stops the whole recap. It loads the others and names the ones it left out. If nothing loads, it says why and offers a retry. (#344)
+
 ## 2.8.3 - 2026-12-22
 
 ### Added

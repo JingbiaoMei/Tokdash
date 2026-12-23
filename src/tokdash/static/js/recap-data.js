@@ -59,6 +59,20 @@ function projectLinks(payloads){
  });
  return key=>root(links.get(key));
 }
+// Servers before the replay_groups facet send one row per entry. Fold those rows the
+// way the server does, including the digest, so both kinds match across machines.
+function groupEntries(rows){
+ const groups=new Map(), digests=new Map();
+ for(const row of rows){
+   const key=JSON.stringify([...row.slice(0,4),row[10]]);
+   const group=groups.get(key);
+   if(group)for(let i=4;i<9;i++)group[i]+=row[i];
+   else groups.set(key,[...row]);
+   digests.set(key,(digests.get(key)||0n)+BigInt('0x'+row[9]));
+ }
+ for(const [key,row] of groups)row[9]=BigInt.asUintN(128,digests.get(key)).toString(16).padStart(32,'0');
+ return [...groups.values()];
+}
 // Legacy snapshots can match only whole hourly groups.
 // Keep multiplicity inside a machine and ignore pricing differences between copies.
 function combine(payloads){
@@ -221,5 +235,5 @@ function profile(days,overlap,share,hours,changes,streak){
  return 'The All-rounder';
 }
 
-return {random,sampleData,rank,summarize,combine};
+return {random,sampleData,rank,summarize,combine,groupEntries};
 })();

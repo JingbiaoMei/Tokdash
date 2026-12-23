@@ -41,6 +41,7 @@ ALL_FACETS = (
     "tool_days",
     "replay",
     "replay_entries",
+    "replay_groups",
     "models",
     "tools",
     "projects",
@@ -283,6 +284,36 @@ def _fold_replay(rows: Iterable[dict[str, Any]], *, per_entry: bool = False) -> 
     ]
 
 
+def _fold_replay_groups(rows: Iterable[dict[str, Any]]) -> list[list[Any]]:
+    """Replay rows summed per hour, tool, model and project, in the per-entry shape.
+
+    A heavy year is close to a million entries and 100 MB of JSON, which does not
+    survive a slow link. The same year is a few thousand groups. Each group's
+    digest is the sum of its entries' digests modulo 2**128, so order does not
+    matter, two machines holding the same entries agree, and a client can fold a
+    ``replay_entries`` payload into the identical groups.
+    """
+    grouped: dict[tuple, list[Any]] = {}
+    digests: dict[tuple, int] = defaultdict(int)
+    for r in rows:
+        if r["tokens"] <= 0:
+            continue
+        key = (r["day"], r["hour"], r["source"], r["model"], r.get("project_ref", 0))
+        group = grouped.get(key)
+        if group is None:
+            group = grouped[key] = [*key[:4], 0, 0.0, 0, 0, 0]
+        group[4] += r["tokens"]
+        group[5] += r["cost"]
+        group[6] += r.get("cached", 0)
+        group[7] += r.get("prompt", 0)
+        group[8] += r.get("entries", 0)
+        digests[key] += int(_replay_identity(r), 16)
+    return [
+        [*group[:5], round(group[5], 8), *group[6:], f"{digests[key] % (1 << 128):032x}", key[4]]
+        for key, group in grouped.items()
+    ]
+
+
 def _fold_projects(
     store: UsageEntryStore,
     *,
@@ -347,7 +378,7 @@ def compute_insights(
     rows: list[dict[str, Any]] = []
     store: Optional[UsageEntryStore] = None
     stored_sources: list[str] = []
-    per_entry = "replay_entries" in selected
+    per_entry = bool({"replay_entries", "replay_groups"} & set(selected))
     if persistent_usage_db_enabled():
         store, stored_sources = _sync_usage_store(CodingToolsUsageTracker())
         if per_entry:
@@ -394,8 +425,10 @@ def compute_insights(
         result["daily"] = _fold_daily(rows)
     if "tool_days" in selected:
         result["tool_days"] = _fold_tool_days(rows)
-    if per_entry:
+    if "replay_entries" in selected:
         result["replay_entries"] = _fold_replay(rows, per_entry=True)
+    if "replay_groups" in selected:
+        result["replay_groups"] = _fold_replay_groups(rows)
     if "replay" in selected:
         result["replay"] = _fold_replay(rows)
 

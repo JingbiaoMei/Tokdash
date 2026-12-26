@@ -1,6 +1,6 @@
 {
-  "version": "2.0.53",
-  "lastUpdated": "2026-12-22T01:45:01Z",
+  "version": "2.0.54",
+  "lastUpdated": "2026-12-25T05:38:08Z",
   "note": "Comprehensive pricing database with all Moonshot, MiniMax, GLM, and OpenAI models from OpenRouter. Cache pricing estimated at 10% of input for cache_read, 100% of input for cache_write.",
   "aliases": {
     "Qwen/Qwen3.8-Flash-Next": "qwen3.8-flash",
@@ -2992,6 +2992,15 @@
       "cache_write": 0.035,
       "unit": "per_million_tokens",
       "source": "openrouter.ai/tencent/hy4-flash"
+    },
+    "hy4.1-flash": {
+      "provider": "tencent",
+      "input": 0.035,
+      "output": 0.1405,
+      "cache_read": 0.0015,
+      "cache_write": 0.035,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/tencent/hy4.1-flash"
     },
     "_comment_xai": "=== xAI Grok Models ===",
     "grok-4.20": {

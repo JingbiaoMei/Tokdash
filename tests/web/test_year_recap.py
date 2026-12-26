@@ -122,6 +122,14 @@ const lateMap=summarize(RecapData.combine([
   {replay:[entry(a,1,0)]},{replay:[entry(a,1,3)]}
 ]));
 assert.deepEqual(lateMap.projects,[100]);
+assert.equal(new Set(sample.journey.map(p=>p.name)).size,9);
+assert.ok(sample.journey.every(p=>/^[a-z]+-[a-z]+$/.test(p.name)));
+// The same name joins projects without shared entries. Shared entries join different names.
+const named=summarize(RecapData.combine([
+  {replay:[entry(a,1,1),entry(a,2,2)],replay_projects:{1:'tokdash',2:'notes'}},
+  {replay:[entry(b,3,1),entry(a,2,2),entry(a,4,2),entry(a,5,3)],replay_projects:{1:'tokdash',2:'Notes'}}
+]));
+assert.deepEqual(named.journey.map(p=>[p.name,p.tokens]),[['tokdash',300],['notes',200],['',100]]);
 """,
         encoding="utf-8",
     )
@@ -244,13 +252,14 @@ def test_recap_keeps_machines_that_answer(tmp_path):
     script.write_text(
         (STATIC_DIR / "js/recap-data.js").read_text(encoding="utf-8")
         + "\nconst assert=require('node:assert/strict');let sources;\n"
-        + player[player.index("function validate("):player.index("function loadFiles(")]
+        + player[player.index("function projectNames("):player.index("function loadFiles(")]
         + player[player.index("async function readMachines("):player.index("$('backup').onclick=")]
         + """
 const row=year=>[year+'-03-01',9,'codex','m',10,1,2,5,1,'a'.repeat(32),0];
 const year=path=>path.includes('date_from=2026')?2026:2025;
 const current={label:'new',read:async path=>{
   assert.ok(path.includes('replay_groups'));
+  assert.ok(!path.includes('include_project_names'));
   return {timezone:'GMT',replay_groups:[row(year(path))]};
 }};
 const old={label:'old',read:async path=>{
@@ -268,6 +277,41 @@ const truncated={label:'cut',read:async()=>null};
  sources=[dead];
  await assert.rejects(readMachines());
 })().catch(err=>{console.error(err);process.exitCode=1});
+""",
+        encoding="utf-8",
+    )
+    run_node(script)
+
+
+@needs_node
+def test_recap_shows_recorded_project_names(tmp_path):
+    player = (STATIC_DIR / "recap.html").read_text(encoding="utf-8")
+    personal = (STATIC_DIR / "js/recap-personal.js").read_text(encoding="utf-8")
+    script = tmp_path / "names.cjs"
+    script.write_text(
+        "const assert=require('node:assert/strict');\n"
+        + player[player.index("const escapeText"):].split("\n", 1)[0] + "\n"
+        + player[player.index("function projectNames("):player.index("function loadFiles(")]
+        + personal[personal.index("const aliases="):personal.index("const projectDay=")]
+        + """
+const row=(tokens,ref)=>['2026-03-01',9,'codex','m',tokens,1,2,5,1,'a'.repeat(32),ref];
+const names=p=>validate({timezone:'GMT',replay_groups:[row(5,1),row(6,1),row(7,2),row(3,3),row(3,4),row(9,0)],...p},2026).replay_projects;
+assert.deepEqual(names({replay_projects:{1:'tokdash',2:'',3:4}}),{1:'tokdash'});
+// Servers without replay_projects: token totals find the name, and a tie stays unnamed.
+const ranked=[['tokdash',11],['notes',7],['x',3],['y',3]].map(([project,tokens])=>({project,tokens}));
+assert.deepEqual(names({projects:{projects:ranked}}),{1:'tokdash',2:'notes'});
+assert.deepEqual(names({projects:{projects:[{tokens:11}]}}),{});
+// A saved file keeps its names when it is opened again.
+const saved=JSON.parse(JSON.stringify(validate({timezone:'GMT',replay_groups:[row(5,1)],replay_projects:{1:'tokdash'}},2026)));
+assert.deepEqual(validate(saved,2026).replay_projects,{1:'tokdash'});
+
+const t=key=>key, data={journey:[{name:'<b>tokdash'},{name:''}]};
+assert.equal(projectName(0),'&lt;b&gt;tokdash');
+assert.equal(projectName(1),'project 2');
+data.journey[1].name='delta_api';
+assert.equal(projectName(1),'delta_<wbr>api');
+aliases.set(0,'nick');
+assert.equal(projectName(0),'nick');
 """,
         encoding="utf-8",
     )

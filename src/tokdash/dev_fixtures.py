@@ -24,6 +24,7 @@ from .insights import (
     _fold_tool_days,
     _fold_replay,
     _fold_replay_groups,
+    _fold_replay_projects,
     _fold_heatmap,
     _fold_hourly,
     _fold_weekday,
@@ -1138,19 +1139,25 @@ def dense_insights(
         refs = range(len(FIXTURE_PROJECTS) + 1)
         weights = [FIXTURE_PROJECT_GAP + FIXTURE_UNATTRIBUTED_SHARE]
         weights.extend(share for _, share in FIXTURE_PROJECTS)
-        entries = [
-            dict(
-                row,
-                entry_key=f"{seed}:{row['day']}:{index}",
-                project_ref=rng.choices(refs, weights)[0] if "projects" in selected else 0,
-                entries=1,
+        names = [None, *(name for name, _ in FIXTURE_PROJECTS)]
+        entries = []
+        for index, row in enumerate(rows):
+            ref = rng.choices(refs, weights)[0] if "projects" in selected else 0
+            entries.append(
+                dict(
+                    row,
+                    entry_key=f"{seed}:{row['day']}:{index}",
+                    project_ref=ref,
+                    project=names[ref],
+                    entries=1,
+                )
             )
-            for index, row in enumerate(rows)
-        ]
         if "replay_entries" in selected:
             result["replay_entries"] = _fold_replay(entries, per_entry=True)
         if "replay_groups" in selected:
             result["replay_groups"] = _fold_replay_groups(entries)
+        if "projects" in selected and include_project_names:
+            result["replay_projects"] = _fold_replay_projects(entries)
     if "replay" in selected:
         result["replay"] = _fold_replay(rows)
 

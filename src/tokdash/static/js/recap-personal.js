@@ -133,7 +133,10 @@ function badgeGrid(d){
    '<strong>'+(earned?'✓ ':'')+value+' / '+target+'</strong></div>').join('')+'</div>';
 }
 const aliases=new Map();
-const projectName=i=>escapeText(aliases.get(i)||t('project')+' '+(i+1));
+// Files saved before names were included have none.
+const recordedName=i=>data.journey[i].name||t('project')+' '+(i+1);
+// Long names wrap at a separator before they break inside a word.
+const projectName=i=>escapeText(aliases.get(i)||recordedName(i)).replace(/[_.\/]/g,'$&<wbr>');
 const projectDay=date=>(Date.parse(date)-Date.UTC(2026,0,1))/86400000;
 function projectPanel(d){
  const list=d.journey;
@@ -155,8 +158,8 @@ function editAliases(){
  fields.replaceChildren();
  data.journey.forEach((p,i)=>{
    const label=document.createElement('label'),input=document.createElement('input');
-   label.textContent=t('project')+' '+(i+1)+' · '+compact(p.tokens);
-   input.maxLength=24;input.autocomplete='off';input.spellcheck=false;input.value=aliases.get(i)||'';
+   label.textContent=recordedName(i)+' · '+compact(p.tokens);
+   input.type='text';input.maxLength=24;input.autocomplete='off';input.spellcheck=false;input.value=aliases.get(i)||'';
    input.oninput=()=>{aliases.set(i,input.value.trim());render()};
    label.append(input);fields.append(label);
  });

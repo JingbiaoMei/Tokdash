@@ -1475,7 +1475,7 @@ every facet, rather than one request per metric.
 | `projects` | Token totals per project, plus an `unattributed` bucket |
 | `streaks` | `current_streak`, `longest_streak`, `active_days`, `total_days` |
 | `firsts` | First/last active day, busiest day and its tokens, peak hour |
-| `replay_groups` | One row per hour, tool, model and project, for the year recap: `[day, hour, tool, model, tokens, cost, cache_read, prompt, entries, digest, project_ref]`. `digest` is the sum of the member entries' digests modulo 2^128. `project_ref` is a response-local number, 0 when unattributed or when `projects` is not requested |
+| `replay_groups` | One row per hour, tool, model and project, for the year recap: `[day, hour, tool, model, tokens, cost, cache_read, prompt, entries, digest, project_ref]`. `digest` is the sum of the member entries' digests modulo 2^128. `project_ref` is a response-local number, 0 when unattributed or when `projects` is not requested. With `projects` and project names included, `replay_projects` maps each number to its name: `{"1": "tokdash"}` |
 | `replay_entries` | The same columns with one row per usage entry. A heavy year can exceed 100 MB; prefer `replay_groups` |
 
 Default set: `hourly`, `weekday`, `heatmap`, `models`, `tools`, `streaks`, `firsts` —

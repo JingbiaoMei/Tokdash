@@ -95,6 +95,32 @@ def test_quick_ranges_use_progressive_disclosure_without_horizontal_scroll() -> 
     assert "new ResizeObserver(scheduleQuickRangeLayout).observe(quickRangePanel);" in source
 
 
+@needs_node
+def test_a_phone_keeps_every_preset_behind_more(tmp_path: Path) -> None:
+    """The presets share one row with the date picker there, which names the range."""
+    source = index_source()
+    harness = tmp_path / "phone-presets.js"
+    harness.write_text(
+        """
+const media = { matches: process.argv[2] === 'phone' };
+const window = { matchMedia: () => media, getComputedStyle: () => ({ flexWrap: 'nowrap' }) };
+const quickRangeMore = 'more', row = [], menu = [];
+const quickRangePanel = { clientWidth: 100, insertBefore: (button) => { menu.splice(0); row.push(button); } };
+const quickRangeMoreMenu = { prepend(button) { row.splice(row.indexOf(button), 1); menu.unshift(button); } };
+const quickRangePrimaryButtons = ['today', 'yesterday', 'last7days'];
+function quickRangeRequiredWidth() { return row.length * 60; }
+function syncDateRangeControl() {}
+"""
+        + extract_js_function(source, "function isPhoneTopbar() {")
+        + extract_js_function(source, "function syncQuickRangeLayout() {")
+        + "\nsyncQuickRangeLayout();\nprocess.stdout.write(JSON.stringify({ row, menu }));\n",
+        encoding="utf-8",
+    )
+    presets = ["today", "yesterday", "last7days"]
+    assert json.loads(run_node(harness, "phone")) == {"row": [], "menu": presets}
+    assert json.loads(run_node(harness, "desktop")) == {"row": presets[:1], "menu": presets[1:]}
+
+
 def test_a_language_switch_relabels_the_date_range_trigger() -> None:
     # Held as a call-site check until applyI18n has a harness of its own: the
     # relabelling itself is run by test_the_picker_opens_from_its_trigger_and_commits_without_fetching.
@@ -106,6 +132,7 @@ def test_a_language_switch_relabels_the_date_range_trigger() -> None:
 # stub flatpickr that captures the options it is built with. Two quick-range
 # buttons stand for the rail: "today" on it, "last14days" inside the More menu.
 DATE_PICKER_HARNESS = r"""
+const window = {};
 function t(key) { return 'T:' + key; }
 console.error = () => {};
 class El {
@@ -211,6 +238,7 @@ def test_the_picker_opens_from_its_trigger_and_commits_without_fetching(tmp_path
         for signature in (
             "function cloneDate(date) {",
             "function getPendingRangeFromSelection(",
+            "function isPhoneTopbar() {",
             "function syncDateRangeControl() {",
             "function commitDateSelection(startDate, endDate, options = {}) {",
             "function initDateRangePicker() {",

@@ -227,28 +227,17 @@ def test_no_selector_packs_two_attributes_into_one_bracket(source: str) -> None:
     )
 
 
-def test_desktop_tab_row_rule_targets_a_stable_hook(source: str) -> None:
-    """The tab row is hidden by id, not by a translated string."""
-    block = re.search(r"@media \(min-width: 768px\) \{(.*?)\n    \}", source, re.S)
-    assert block, "the min-width: 768px media block is gone"
-    rules = re.findall(
-        r"([^{}]+)\{([^{}]*)\}", _strip_css_comments(block.group(1))
-    )
-    hiding = [
-        selector.strip()
-        for selector, body in rules
-        if "display: none !important" in body
-    ]
-    assert hiding, "the desktop tab row is no longer hidden at >=768px"
-    assert all(selector.startswith("#") for selector in hiding), (
-        "the hide rule must key on an element id; a translated attribute value "
-        f"would stop matching in the other five languages: {hiding}"
-    )
-    for selector in hiding:
-        element_id = selector[1:]
-        assert f'id="{element_id}"' in source, (
-            f"{selector} no longer matches anything; the id was renamed or removed"
-        )
+def test_the_sidebar_is_the_one_page_menu(source: str) -> None:
+    """The tab row stays hidden, by id rather than by a translated string, and
+    every page has a real button in the sidebar that phones open as a drawer."""
+    assert re.search(r"^    #dashboardSectionNav \{ display: none !important; \}", source, re.M)
+    row = source[source.index('<nav id="dashboardSectionNav"') :]
+    pages = re.findall(r'<button class="tab-btn" data-tab="(\w+)"', row)
+    sidebar = source[source.index('id="appSidebar"') : source.index("</aside>")]
+    buttons = re.findall(r'<button type="button" class="sidebar-nav-item[^"]*" data-tab-target="(\w+)"', sidebar)
+    assert len(pages) == 8
+    assert sorted(buttons) == sorted(pages)
+    assert "<a " not in sidebar, "a link without an address cannot take keyboard focus"
 
 
 def test_desktop_tab_row_nav_is_not_hidden_by_its_translated_label(

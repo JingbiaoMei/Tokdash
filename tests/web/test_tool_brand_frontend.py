@@ -464,7 +464,7 @@ function loadToolBrandIcon(path) { return Promise.resolve(`blob:${path}`); }
 let toolChart = null;
 const charts = [];
 function createChart(context, config) { charts.push(config); return { data: config.data, update() {} }; }
-const PALETTE = ['#c0', '#c1', '#c2', '#c3', '#c4', '#c5', '#c6', '#c7', '#c8', '#c9'];
+const PALETTE = ['#c0', '#c1', '#c2', '#c3', '#c4', '#c5'];
 function getChartPalette() { return PALETTE; }
 
 // updateAppsBreakdown
@@ -560,12 +560,15 @@ async function main() {
         swatch: findAll(item, byClass('tool-chart-legend-swatch'))[0].style.backgroundColor,
         identities: identitiesIn(item),
       })),
-      more: legend.children.filter(byClass('tool-chart-legend-more')).map((node) => node.textContent),
+      more: legend.children.filter(byClass('tool-chart-legend-more')).map((node) => [
+        node.textContent, findAll(node, byClass('tool-chart-legend-swatch'))[0].style.backgroundColor,
+      ]),
     });
     Object.assign(out, legendOf(elements.toolChartLegend));
     const chart = charts[0];
     out.chart = {
       labels: chart.data.labels,
+      values: chart.data.datasets[0].data,
       colors: chart.data.datasets[0].backgroundColor,
       legend: chart.options.plugins.legend,
     };
@@ -626,21 +629,23 @@ def test_the_breakdowns_name_each_tool_with_its_brand_identity(tmp_path: Path) -
 
 
 @needs_node
-def test_the_usage_chart_legend_names_six_tools_and_counts_the_rest(tmp_path: Path) -> None:
-    """The doughnut's own legend is off and the page draws one: a mark and
-    name for each of the six biggest tools, in the chart's colours, and a
-    count for the rest."""
+def test_the_usage_chart_gives_each_slice_its_own_colour(tmp_path: Path) -> None:
+    """The doughnut's own legend is off and the page draws one: a mark and name
+    for each named slice, in the chart's colours. Past the palette's six colours,
+    the smaller tools share the last one instead of repeating the first."""
     out = _brand_report(tmp_path, "legend")
 
     assert out["chart"]["legend"] == {"display": False}, "Chart.js would draw a second legend"
     assert out["chart"]["labels"] == [
-        "Codex", "Claude Code", "Muse Code", "Kimi CLI", "Cline", "ZCode", "Qoder IDE", "DeepSeek Harness",
+        "Codex", "Claude Code", "Muse Code", "Kimi CLI", "Cline", "+3 more",
     ]
+    assert out["chart"]["values"] == [800, 700, 600, 500, 400, 600]
+    assert len(set(out["chart"]["colors"])) == len(out["chart"]["values"]) == 6
     assert [[identity["name"] for identity in item["identities"]] for item in out["items"]] == [
-        ["Codex"], ["Claude Code"], ["Muse Code"], ["Kimi CLI"], ["Cline"], ["ZCode"],
+        ["Codex"], ["Claude Code"], ["Muse Code"], ["Kimi CLI"], ["Cline"],
     ]
-    assert [item["swatch"] for item in out["items"]] == out["chart"]["colors"][:6]
-    assert out["more"] == ["+2 more"]
+    assert [item["swatch"] for item in out["items"]] == out["chart"]["colors"][:5]
+    assert out["more"] == [["+3 more", out["chart"]["colors"][5]]]
     assert len(out["exactlySix"]["items"]) == 6
     assert out["exactlySix"]["more"] == [], "six tools fit, so there is no one left to count"
 

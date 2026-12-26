@@ -259,6 +259,7 @@ def test_quota_charts_survive_a_missing_chart_library(tmp_path: Path) -> None:
         "const quotaConsumptionCharts = new Map();\n"
         "let quotaUtilizationChart = null, quotaConsumptionChart = null;\n"
         "function getChartPalette() { return ['#000', '#111']; }\n"
+        "function sessionChartInk() { return { tick: '#t', legend: '#l', grid: '#g' }; }\n"
         "function t(key) { return key; }\n"
         "function formatQuotaAxisLabel(value) { return String(value); }\n"
         "function currentQuotaRange() { return '7d'; }\n"

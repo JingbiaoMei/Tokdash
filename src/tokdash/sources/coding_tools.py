@@ -1302,19 +1302,20 @@ class CodexParser(BaseParser):
         return fallback
 
     def _file_signatures(self) -> tuple:
-        # Both roots: archived rollouts keep their content, so stable event keys
+        roots = clientpaths.codex_rollout_dirs(self.sessions_dir, self.archived_sessions_dir)
+        # Archived rollouts keep their content, so stable event keys
         # collapse any overlap with sessions/ instead of double-counting.
         def _scan() -> tuple:
             sigs = [
                 sig
-                for root in (self.sessions_dir, self.archived_sessions_dir)
+                for root in roots
                 for pattern in ("*.jsonl", "*.jsonl.zst")
                 for sig in _rglob_sigs(root, pattern)
             ]
             sigs.sort()
             return tuple(sigs)
 
-        return _timed_sigs(f"codex:{self.sessions_dir}:{self.archived_sessions_dir}", _scan)
+        return _timed_sigs(f"codex:{roots!r}", _scan)
 
     def _parse_all(self) -> List[Dict[str, Any]]:
         out: List[Dict[str, Any]] = []

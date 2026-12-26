@@ -310,3 +310,19 @@ def test_incremental_collector_persists_snapshots_atomically_with_watermarks(tmp
     assert snapshots
     assert store.status()["quota_snapshots"] == len(snapshots)
     assert store.quota_meta_get(_BACKFILL_KEY) == "1"
+
+
+def test_sibling_codex_homes_have_independent_local_quota_watermarks(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    store = UsageEntryStore(tmp_path / "usage.sqlite3")
+    for name, usage in ((".codex", 10), (".codex2", 25)):
+        _write_jsonl(tmp_path / name / "sessions/rollout-test.jsonl",
+                     [_token_count("2026-07-01T12:01:00Z", usage, 40)])
+    for rows in (collect_codex_session_snapshots(), collect_codex_session_snapshots_incremental(store)):
+        assert {s.account: s.used_percent for s in rows if s.bucket == "5h"} == {
+            "default": 10, ".codex2": 25,
+        }
+    assert collect_codex_session_snapshots_incremental(store) == []
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / ".codex2"))
+    assert [s.used_percent for s in collect_codex_session_snapshots() if s.bucket == "5h"] == [25]

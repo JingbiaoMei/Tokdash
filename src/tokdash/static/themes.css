@@ -514,6 +514,11 @@ html[data-ui-theme="liquid"] .ui-input {
   -webkit-backdrop-filter: blur(18px) saturate(170%);
 }
 
+/* White outlines suit the tinted cards but vanish on the solid settings sheet. */
+html[data-ui-theme="liquid"]:not(.dark) .settings-panel .ui-input:not(:focus):not([data-invalid="true"]) {
+  border-color: color-mix(in srgb, var(--color-text) 18%, transparent);
+}
+
 html[data-ui-theme="liquid"] .ui-input:hover {
   border-color: rgba(79,124,255,0.28);
   background-color: rgba(255,255,255,0.62);

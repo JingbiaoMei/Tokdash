@@ -312,3 +312,15 @@ def test_refresh_icon_stroke_follows_button_color() -> None:
     assert 'stroke="white"' not in source, (
         'an SVG icon hardcodes stroke="white"; use stroke="currentColor"'
     )
+
+
+def test_settings_sheet_is_opaque_and_matches_its_sticky_header():
+    """A translucent sheet lets the dashboard show through and tints its header twice."""
+    source = INDEX_HTML.read_text(encoding="utf-8")
+    shared = re.search(r"\.settings-panel, \.settings-panel-head \{([^}]*)\}", source)
+    assert shared, "the sheet and its header must share one background"
+    # The solid page colour is the bottom layer, under the translucent glass.
+    assert re.search(r"background:.*--color-surface-glass.*,\s*var\(--color-bg\);", shared.group(1))
+    for selector in (r"\.settings-panel", r"\.settings-panel-head"):
+        for rule in re.findall(rf"^\s*{selector} \{{([^}}]*)\}}", source, re.M):
+            assert "background" not in rule

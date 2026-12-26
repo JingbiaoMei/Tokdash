@@ -210,8 +210,8 @@ _ZH = {
     "install Tailscale, then `{command}`": "安装 Tailscale，然后运行 `{command}`",
     "Remote access (optional, explicit):": "远程访问（可选，需明确开启）：",
     "{hint}, or `ssh -L {port}:127.0.0.1:{port} <host>`. "
-    "Loopback writes stay protected; proxied writes are disabled by design.":
-        "{hint}，或 `ssh -L {port}:127.0.0.1:{port} <host>`。回环地址上的写入仍受保护；经代理的写入按设计禁用。",
+    "Signed-in tailnet users can change settings through Serve; other web proxies are read-only.":
+        "{hint}，或 `ssh -L {port}:127.0.0.1:{port} <host>`。已登录的 tailnet 用户可以通过 Serve 更改设置；其他网页代理只能读取。",
     "write manifest {path}": "写入安装清单 {path}",
 
     # setup result
@@ -234,8 +234,8 @@ _ZH = {
 
     # Tailscale offer
     "Expose Tokdash on your tailnet? This runs: {command}": "要在你的 tailnet 上开放 Tokdash 吗？这会运行：{command}",
-    "(The API is unauthenticated; proxied writes stay disabled by the loopback gate.)":
-        "（该 API 没有身份验证；经代理的写入会被回环检查禁用。）",
+    "(Devices on your tailnet can view the dashboard; signed-in users can also change its settings.)":
+        "（tailnet 上的设备可以查看仪表盘；已登录的用户还可以更改其设置。）",
     "Run it now?": "现在运行吗？",
     "Skipped — run the command above yourself to expose it later.": "已跳过 — 以后想开放时，自己运行上面的命令即可。",
     "Could not record a Tailscale exposure for revert (install.json is unreadable or "
@@ -257,8 +257,8 @@ _ZH = {
     "run: {command}":
         "Tailscale Serve 已启动，但地址无法写入 install.json（无法读取或写入）。`tokdash uninstall` 仍会撤销它；"
         "如果没有撤销，请运行：{command}",
-    "Tailscale URL: {url} (tailnet only; write actions stay disabled through Serve).":
-        "Tailscale 地址：{url}（仅限 tailnet；经 Serve 访问时写入操作保持禁用）。",
+    "Tailscale URL: {url} (tailnet only; signed-in users can also change settings).":
+        "Tailscale 地址：{url}（仅限 tailnet；已登录的用户还可以更改设置）。",
     "Tailscale Serve configured: {url} (`tokdash uninstall` will revert it).":
         "Tailscale Serve 已配置：{url}（`tokdash uninstall` 会撤销它）。",
     "Tailscale Serve configured; `tokdash uninstall` will revert it.":
@@ -283,7 +283,7 @@ _ZH = {
     "used and when it resets. Two data sources:\n"
     "  - Local logs (no network): Codex records its own quota in session files;\n"
     "    works out of the box, Codex only, updates only when you use Codex.\n"
-    "  - Live polling (off by default): asks each provider's quota endpoint using\n"
+    "  - Live polling (with your consent): asks each provider's quota endpoint using\n"
     "    the sign-in your CLI already has. Fresher, adds Codex reset credits, and\n"
     "    is the only source for Claude, Antigravity, MiniMax, Kimi, Grok, Z.ai,\n"
     "    OpenCode Go, and Command Code quota.\n"
@@ -291,7 +291,7 @@ _ZH = {
         "额度页显示每个订阅窗口（5 小时 / 每周）已用了多少，以及何时重置。数据来源有两种：\n"
         "  - 本地日志（不联网）：Codex 会把自己的额度写进会话文件；\n"
         "    开箱即用，仅限 Codex，且只在你使用 Codex 时更新。\n"
-        "  - 实时轮询（默认关闭）：用你的 CLI 已有的登录信息查询各服务商的额度接口。\n"
+        "  - 实时轮询（需你同意）：用你的 CLI 已有的登录信息查询各服务商的额度接口。\n"
         "    数据更及时，并会显示 Codex 的重置点数；\n"
         "    也是 Claude、Antigravity、MiniMax、Kimi、Grok、Z.ai、OpenCode Go 和 Command Code 额度的唯一来源。\n"
         "    只读；Tokdash 从不刷新或写入凭据。",

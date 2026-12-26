@@ -1385,16 +1385,35 @@ def test_setup_interactive_offers_and_records_tailscale(monkeypatch, fake_system
     assert man["tailscale_serve"]["url"] == "https://tokdash-node.example.test/tokdash"
 
 
+@pytest.mark.parametrize("reply, exposed", [("", True), ("n", False), (EOFError(), False)])
+def test_setup_tailscale_prompt_defaults_to_yes(monkeypatch, fake_systemd, reply, exposed):
+    monkeypatch.setattr(detect, "tailscale_available", lambda: True)
+    monkeypatch.setattr(engine, "_update_check_setup_step", lambda: None)
+    monkeypatch.setattr(engine, "_quota_setup_wizard", lambda: None)
+    served = []
+
+    def fake_run_serve(port, **k):
+        served.append(port)
+        return {"ok": True, "command": ["tailscale", "serve"], "block": tailscale.manifest_block(port), "error": None}
+
+    monkeypatch.setattr(tailscale, "run_serve", fake_run_serve)
+    prompts = _scripted_input(monkeypatch, "y", reply)  # confirm setup ; run tailscale
+
+    assert run(["setup", "--service", "systemd"]) == 0
+    assert prompts[-1] == "Run it now? [Y/n] "
+    assert bool(served) is exposed
+
+
 def test_setup_result_hides_generic_remote_hint_after_tailscale_url():
     notes = engine._setup_result_notes({
         "tailscale_url": "https://tokdash-node.example.test/tokdash",
         "notes": [
             "Remote access (optional, explicit): `tailscale serve ...`",
-            "Tailscale URL: https://tokdash-node.example.test/tokdash (tailnet only; write actions stay disabled through Serve).",
+            "Tailscale URL: https://tokdash-node.example.test/tokdash (tailnet only; signed-in users can also change settings).",
         ],
     })
     assert notes == [
-        "Tailscale URL: https://tokdash-node.example.test/tokdash (tailnet only; write actions stay disabled through Serve)."
+        "Tailscale URL: https://tokdash-node.example.test/tokdash (tailnet only; signed-in users can also change settings)."
     ]
 
 
@@ -1863,6 +1882,78 @@ def test_quota_wizard_rerun_with_empty_answers_preserves_existing_consent(monkey
     assert consent["minimax_api"] is True
     assert consent["kimi_api"] is False
     assert quota_config.read_poll_interval_minutes() == 15
+
+
+def test_quota_wizard_defaults_codex_polling_to_yes_when_granting_credential_access(monkeypatch):
+    from tokdash.sources.quota import config as quota_config
+    from tokdash.sources.quota import credential_sources
+
+    # An earlier run that declined credential access stores every provider as off without
+    # ever asking about them, so it must not count as a Codex opt-out.
+    quota_config.set_quota_consent({"credential_scan": False})
+    prompts = []
+
+    def answer(prompt):
+        prompts.append(prompt)
+        return "y" if "credential reads" in prompt else ""
+
+    monkeypatch.setattr("builtins.input", answer)
+    monkeypatch.setattr(
+        credential_sources,
+        "discover_provider_sources",
+        lambda: {"codex": ["codex"], "claude": ["claude"]},
+    )
+
+    engine._quota_setup_wizard()
+
+    consent = quota_config.read_quota_config()
+    assert consent["codex_api"] is True
+    assert consent["claude_api"] is False
+    assert any("polling for Codex" in p and "[Y/n]" in p for p in prompts)
+    assert any("polling for Claude Code" in p and "[y/N]" in p for p in prompts)
+
+
+def test_quota_wizard_enter_through_fresh_install_enables_only_codex(monkeypatch):
+    from tokdash.sources.quota import config as quota_config
+    from tokdash.sources.quota import credential_sources
+
+    monkeypatch.setattr("builtins.input", lambda _prompt: "")
+    monkeypatch.setattr(
+        credential_sources,
+        "discover_provider_sources",
+        lambda: {"codex": ["codex"], "claude": ["claude"]},
+    )
+
+    engine._quota_setup_wizard()
+
+    enabled = {key for key, on in quota_config.read_quota_config().items() if on}
+    assert enabled == {"credential_scan", "codex_api"}
+
+
+@pytest.mark.parametrize("stored", [{"credential_scan": False}, {"codex_api": False, "claude_api": False}])
+def test_quota_wizard_enter_through_keeps_a_stored_refusal(monkeypatch, stored):
+    # The second case is a config from before credential_scan existed.
+    from tokdash.sources.quota import config as quota_config
+
+    quota_config._write_config({"quota": stored})
+    monkeypatch.setattr("builtins.input", lambda _prompt: "")
+
+    engine._quota_setup_wizard()
+
+    assert not any(quota_config.read_quota_config().values())
+
+
+def test_quota_wizard_rerun_keeps_codex_opt_out(monkeypatch):
+    from tokdash.sources.quota import config as quota_config
+    from tokdash.sources.quota import credential_sources
+
+    quota_config.set_quota_consent({"credential_scan": True, "codex_api": False})
+    monkeypatch.setattr("builtins.input", lambda _prompt: "")
+    monkeypatch.setattr(credential_sources, "discover_provider_sources", lambda: {"codex": ["codex"]})
+
+    engine._quota_setup_wizard()
+
+    assert quota_config.read_quota_config()["codex_api"] is False
 
 
 def test_update_launchd_restart_failure_message_uses_launchctl(macos, fake_launchd, monkeypatch, capsys):

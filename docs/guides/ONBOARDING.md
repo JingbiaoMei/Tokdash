@@ -84,8 +84,11 @@ entirely, and it is skipped if update checks are already enabled. Like the quota
 
 **Optional quota step (interactive only).** After a successful interactive setup, the wizard
 offers the same quota-tracking decisions the dashboard's Quota tab exposes: the master switch
-(`quota.enabled`), per-provider quota **API** consent (default No — without opting in, quota
-stays local-only), and the background poll interval (15/30/60/120 minutes). `--auto`, `--yes`,
+(`quota.enabled`), local credential access (default **Yes** on a fresh install — without it,
+quota stays local-only), per-provider quota **API** consent (default No, except Codex, which
+defaults to **Yes** when you grant credential access in the same run), and the background poll
+interval (15/30/60/120 minutes). Pressing Enter through a repeat setup keeps your saved consent
+choices. `--auto`, `--yes`,
 `--json`, and non-TTY runs skip the step entirely, so scripted setup never prompts; everything
 can be changed later from the Quota tab or with `tokdash quota consent`.
 
@@ -143,7 +146,7 @@ refuses a non-loopback bind. The local API is unauthenticated, so **write endpoi
 automatically disabled unless the server is bound to loopback** (see `docs/SECURITY.md`).
 
 Interactive `tokdash setup` keeps offering Tailscale Serve after a successful loopback
-setup, with **No selected by default**, and records the exact targeted teardown for
+setup, with **Yes selected by default**, and records the exact targeted teardown for
 `tokdash uninstall` when confirmed. `--auto`/`--yes` never configure Serve; they only print
 remote-access guidance. Other access methods — SSH forwarding (the only one that keeps
 browser writes), Cloudflare Tunnel behind Cloudflare Access, and authenticated reverse

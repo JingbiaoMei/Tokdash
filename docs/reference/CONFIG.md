@@ -3,6 +3,21 @@
 Environment variables, estimation method, and database semantics for Tokdash.
 Tokdash is **localhost-only by default**.
 
+## Codex account homes
+
+With `CODEX_HOME` unset, Tokdash reads local usage from `~/.codex` and sibling
+homes such as `~/.codex2` and `~/.codex-work`. Suffixes may contain ASCII
+letters, digits, hyphens and underscores. Additional homes and their rollout
+directories must be real directories. Active and archived rollouts contribute
+to totals, with replays counted once when Codex supplies cumulative and per-call counters. Set `CODEX_HOME` for the
+Tokdash process to restrict new scans to that home. Historical data already
+stored in the database is retained.
+
+Local session quota observations use the native account ID when present,
+otherwise the additional home's directory name. Opt-in Codex API quota
+polling continues to use only the primary home and takes precedence over
+local observations.
+
 ## Server & cache
 
 - `TOKDASH_HOST` (default: `127.0.0.1`)

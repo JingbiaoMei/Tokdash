@@ -20,6 +20,7 @@ and the coding-tool sources/sessions call sites are centralized here.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import List, Optional, Tuple
 
@@ -148,6 +149,35 @@ def codex_archived_sessions_dir() -> Path:
     ``sessions/`` — scanning both roots cannot double-count.
     """
     return codex_home() / "archived_sessions"
+
+
+def codex_rollout_dirs(sessions: Path, archives: Path | None = None) -> tuple[Path, ...]:
+    """Discover real sibling stores only for the default home.
+
+    Explicit paths stay isolated. Recompute the roots on each scan so an
+    account created while the service is running is picked up as well.
+    """
+    roots = [sessions] if archives is None else [sessions, archives]
+    parent = Path.home()
+    if os.environ.get("CODEX_HOME", "").strip() or sessions != parent / ".codex" / "sessions":
+        return tuple(roots)
+    try:
+        candidates = sorted(parent.glob(".codex*"))
+    except OSError:
+        return tuple(roots)
+    for home in candidates:
+        if not re.fullmatch(r"\.codex[A-Za-z0-9_-]+", home.name):
+            continue
+        try:
+            if home.is_symlink() or not home.is_dir():
+                continue
+            for name in ("sessions", "archived_sessions") if archives is not None else ("sessions",):
+                root = home / name
+                if not root.is_symlink() and root.is_dir():
+                    roots.append(root)
+        except OSError:
+            continue
+    return tuple(roots)
 
 
 def codex_state_db_path() -> Path:

@@ -4526,3 +4526,37 @@ def test_persistently_unreadable_file_is_decoded_once_per_sync(tmp_path):
     rows = _stored_usage_rows(db, "tie")
     assert [row for row in rows if row["entry_key"] == "shared:k1"]
     assert [row for row in rows if row["entry_key"] == "copy:k3" and row["file_path"] == copy]
+
+
+def test_codex_sibling_homes_share_usage_and_sessions(monkeypatch, tmp_path):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    _clear_parser_caches()
+    primary = tmp_path / ".codex"
+    second = tmp_path / ".codex2"
+    first = _codex_session_rows("one")
+    # Codex's stable replay identity needs cumulative and per-call counters.
+    info = first[-1]["payload"]["info"]
+    info["total_token_usage"] = dict(info["last_token_usage"])
+    _write_jsonl(primary / "sessions/rollout-one.jsonl", first)
+    parser = CodexParser(PricingDatabase())
+    assert len(parser.collect()) == 1
+
+    # A running parser sees a newly created account and deduplicates copied rollouts.
+    _write_jsonl(second / "sessions/rollout-two.jsonl", _codex_session_rows("two"))
+    _write_jsonl(second / "archived_sessions/rollout-copy.jsonl", first)
+    _write_jsonl(tmp_path / ".codex-2/archived_sessions/rollout-old.jsonl", _codex_session_rows("old"))
+    _write_jsonl(tmp_path / ".codex.bak/sessions/rollout-other.jsonl", _codex_session_rows("other"))
+    with sqlite3.connect(second / "state_5.sqlite") as db:
+        db.execute("CREATE TABLE threads (id TEXT PRIMARY KEY, title TEXT)")
+        db.execute("INSERT INTO threads VALUES ('two', 'Second title')")
+    db.close()
+    assert len(parser.collect()) == 3
+    assert len(sessions_module._codex_file_signatures()) == 4
+    sessions = sessions_module._codex_sessions()
+    assert set(sessions) == {"one", "two", "old"}
+    assert sessions["two"]["display_name"] == "Second title"
+
+    monkeypatch.setenv("CODEX_HOME", str(primary))
+    assert len(CodexParser(PricingDatabase()).collect()) == 1
+    assert set(sessions_module._codex_sessions()) == {"one"}

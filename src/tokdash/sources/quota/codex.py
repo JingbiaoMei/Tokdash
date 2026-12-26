@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import base64
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -239,22 +240,42 @@ def _read_session_bytes(path: Path, offset: int) -> bytes:
         return handle.read()
 
 
+def _session_files(sessions_dir: Path | None):
+    roots = (sessions_dir,) if sessions_dir is not None else clientpaths.codex_rollout_dirs(
+        clientpaths.codex_sessions_dir()
+    )
+    for index, root in enumerate(roots):
+        try:
+            for path in sorted(root.rglob("rollout-*.jsonl")):
+                yield path, root.parent.name if index else None
+        except OSError:
+            continue
+
+
+def _account_snapshots(data: bytes, home: str | None) -> tuple[list[QuotaSnapshot], int]:
+    snapshots, consumed = _snapshots_from_bytes(data)
+    if home:
+        # Keep distinct local accounts separate when Codex omits the native account id.
+        snapshots = [
+            replace(row, account=home) if row.account == "default" else row
+            for row in snapshots
+        ]
+    return snapshots, consumed
+
+
 def collect_codex_session_snapshots(sessions_dir: Path | None = None) -> list[QuotaSnapshot]:
     """Full rescan of every rollout file (no watermarks).
 
     Used for the DB-disabled fallback path where watermarks cannot be persisted. The
     incremental poll path uses :func:`collect_codex_session_snapshots_incremental`.
     """
-    root = sessions_dir or clientpaths.codex_sessions_dir()
-    if not root.exists():
-        return []
     snapshots: list[QuotaSnapshot] = []
-    for path in sorted(root.rglob("rollout-*.jsonl")):
+    for path, home in _session_files(sessions_dir):
         try:
             data = _read_session_bytes(path, 0)
         except OSError:
             continue
-        found, _consumed = _snapshots_from_bytes(data)
+        found, _consumed = _account_snapshots(data, home)
         snapshots.extend(found)
     return _downsample_snapshots(snapshots)
 
@@ -271,16 +292,13 @@ def collect_codex_session_snapshots_incremental(
     one-time full backfill (first run, no watermarks yet) reads everything once and records
     completion in the meta table so it never re-runs.
     """
-    root = sessions_dir or clientpaths.codex_sessions_dir()
-    if not root.exists():
-        return []
     source = QUOTA_SESSION_SOURCE
     backfilled = store.quota_meta_get(_BACKFILL_META_KEY) == "1"
     watermarks = store.quota_file_watermarks(source)
 
     updates: list[tuple[str, int, int, int]] = []
     fresh: list[QuotaSnapshot] = []
-    for path in sorted(root.rglob("rollout-*.jsonl")):
+    for path, home in _session_files(sessions_dir):
         try:
             stat = path.stat()
         except OSError:
@@ -301,7 +319,7 @@ def collect_codex_session_snapshots_incremental(
             data = _read_session_bytes(path, base)
         except OSError:
             continue
-        found, consumed = _snapshots_from_bytes(data)
+        found, consumed = _account_snapshots(data, home)
         fresh.extend(found)
         updates.append((key, stat.st_mtime_ns, stat.st_size, base + consumed))
 

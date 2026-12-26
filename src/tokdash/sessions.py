@@ -1819,12 +1819,14 @@ def _iter_file_signatures(root: Path, pattern: str = "*.jsonl") -> tuple[tuple[s
 
 
 def _codex_file_signatures() -> tuple[tuple[str, int, int], ...]:
-    """Signatures from both Codex rollout roots (``sessions/`` and
+    """Signatures from each account’s Codex rollout roots (``sessions/`` and
     ``archived_sessions/``). Archived files keep their content, so the stable
     event key collapses any overlap instead of double-counting."""
     items = [
         sig
-        for root in (clientpaths.codex_sessions_dir(), clientpaths.codex_archived_sessions_dir())
+        for root in clientpaths.codex_rollout_dirs(
+            clientpaths.codex_sessions_dir(), clientpaths.codex_archived_sessions_dir()
+        )
         for pattern in ("*.jsonl", "*.jsonl.zst")
         for sig in _iter_file_signatures(root, pattern)
     ]
@@ -1870,21 +1872,40 @@ def _codex_state_db_path() -> Path:
     return clientpaths.codex_state_db_path()
 
 
+def _codex_state_paths() -> list[Path]:
+    roots = clientpaths.codex_rollout_dirs(
+        clientpaths.codex_sessions_dir(), clientpaths.codex_archived_sessions_dir()
+    )
+    paths = [_codex_state_db_path()]
+    for root in roots[2:]:
+        db = root.parent / "state_5.sqlite"
+        if db not in paths and not db.is_symlink():
+            paths.append(db)
+    return paths
+
+
 def _codex_state_signature() -> tuple:
-    db_path = _codex_state_db_path()
     parts: list[tuple[str, int, int]] = []
-    for path in (db_path, Path(str(db_path) + "-wal")):
-        try:
-            stat = path.stat()
-        except (FileNotFoundError, OSError):
-            continue
-        parts.append((path.name, stat.st_mtime_ns, stat.st_size))
+    for db in _codex_state_paths():
+        for path in (db, Path(str(db) + "-wal")):
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            parts.append((str(path), stat.st_mtime_ns, stat.st_size))
     return tuple(parts)
 
 
 @lru_cache(maxsize=8)
 def _load_codex_title_map(_state_sig: tuple = ()) -> Dict[str, str]:
-    db_path = _codex_state_db_path()
+    titles: Dict[str, str] = {}
+    for db in _codex_state_paths():
+        for session_id, title in _read_codex_titles(db).items():
+            titles.setdefault(session_id, title)
+    return titles
+
+
+def _read_codex_titles(db_path: Path) -> Dict[str, str]:
     if not db_path.exists():
         return {}
     titles: Dict[str, str] = {}

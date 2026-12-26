@@ -491,19 +491,29 @@ def test_settings_panel_groups_display_and_install_controls() -> None:
     overview_start = source.index('id="overview-content"')
 
     # PR #110 turned the header-anchored panel into a centered modal opened from the
-    # sidebar, with a phone-width mirror (#sidebar is display:none below 768px).
+    # sidebar, which phones open as a drawer.
     assert source.index('id="sidebarSettingsBtn"') < panel_start
-    assert 'id="mobileSettingsBtn"' in source
     assert 'aria-controls="settingsPanel"' in source
     assert 'aria-labelledby="settingsPanelTitle"' in source
-    for control_id in (
-        "langToggle",
-        "themeModeSelect",
-        "styleThemeSelect",
-        "readableTokensToggle",
-        "installBtn",
-    ):
-        assert panel_start < source.index(f'id="{control_id}"') < panel_end
+    # Everyday choices first. Adding a server is rare, so its form starts folded.
+    order = [
+        source.index(f'id="{control_id}"')
+        for control_id in (
+            "langToggle",
+            "themeModeSelect",
+            "styleThemeSelect",
+            "readableTokensToggle",
+            "serversSettings",
+            "speedIncludeRequestWindows",
+            "installBtn",
+        )
+    ]
+    assert order == sorted(order)
+    assert panel_start < order[0] and order[-1] < panel_end
+    folded = source[source.index('<details class="server-add">', panel_start) :]
+    folded = folded[: folded.index("</details>")]
+    for control_id in ("serverUrlInput", "serverTokenInput", "addServerBtn", "serverFormStatus"):
+        assert f'id="{control_id}"' in folded
 
     # The backdrop is position:fixed, so its markup must live at body level: the
     # style themes set backdrop-filter on .surface, and a filtered ancestor becomes

@@ -58,8 +58,8 @@ def test_release_notes_ship_with_the_current_package_version() -> None:
 def test_release_notes_drawer_markup() -> None:
     """The trigger names the dialog it opens, the dialog is named by its
     heading, and the drawer paints on the theme's page colour. PR #110 moved the
-    trigger from the header rail into the sidebar footer and added a phone-width
-    mirror, because the sidebar itself is display:none below 768px."""
+    trigger from the header rail into the sidebar footer, which phones open as a
+    drawer."""
     source = INDEX_HTML.read_text(encoding="utf-8")
     toggle = re.search(r'<button id="releaseNotesToggle"[^>]*>', source).group(0)
     assert 'aria-controls="releaseNotesDialog"' in toggle
@@ -73,8 +73,6 @@ def test_release_notes_drawer_markup() -> None:
         source,
         re.DOTALL,
     )
-    mobile = re.search(r'<button id="mobileReleaseNotesBtn"[^>]*>', source).group(0)
-    assert 'onclick="openReleaseNotesModal()"' in mobile
     assert source.index('id="appSidebar"') < source.index('id="releaseNotesToggle"')
     assert source.index('id="releaseNotesToggle"') < source.index('id="sidebarSettingsBtn"')
     assert 'id="settingsMenu"' not in source  # the duplicate header pair is gone for good

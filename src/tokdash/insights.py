@@ -314,6 +314,14 @@ def _fold_replay_groups(rows: Iterable[dict[str, Any]]) -> list[list[Any]]:
     ]
 
 
+def _fold_replay_projects(rows: Iterable[dict[str, Any]]) -> dict[str, str]:
+    """The name behind each project number in the replay rows."""
+    return {
+        str(r["project_ref"]): r["project"]
+        for r in rows if r["tokens"] > 0 and r.get("project_ref")
+    }
+
+
 def _fold_projects(
     store: UsageEntryStore,
     *,
@@ -429,6 +437,8 @@ def compute_insights(
         result["replay_entries"] = _fold_replay(rows, per_entry=True)
     if "replay_groups" in selected:
         result["replay_groups"] = _fold_replay_groups(rows)
+    if per_entry and "projects" in selected and include_project_names:
+        result["replay_projects"] = _fold_replay_projects(rows)
     if "replay" in selected:
         result["replay"] = _fold_replay(rows)
 

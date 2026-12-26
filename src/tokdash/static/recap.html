@@ -211,6 +211,7 @@ body[data-scene=Card] .planet{animation:gather 1.4s both}
  .detail main{padding-block:3px}
  #scrub{margin:0}
 }
+#aliasFields label{overflow-wrap:anywhere}#aliasFields input{flex-shrink:0}
 #aliasFields label,#aiPanel label{display:flex;align-items:center;justify-content:space-between;margin-block:7px;gap:8px}
 #copy .flex .primary{margin-top:0}
 #portrait{display:block;width:min(100%,58vh);margin:auto}
@@ -242,6 +243,11 @@ dialog input[type=text]{min-width:0;width:48%;font:inherit;border:1px solid var(
  .journey .row,.journey b{font-size:12px;padding-block:2px}
  #graphic h3{font-size:13px;margin:6px 0}
  .detail .primary{margin-top:6px;padding:10px 15px}
+}
+@media(max-width:760px) and (max-height:760px){
+ /* Twelve two-line project names still fit above the chapter controls. */
+ body[data-scene=Projects] .months{row-gap:0}
+ body[data-scene=Projects] .months div,body[data-scene=Projects] .months b{font-size:11px;line-height:1.1}
 }
 h1.status{font-size:clamp(38px,5.4vw,88px)!important;white-space:normal;line-height:1.05}
 .loader{width:min(280px,60vw);height:4px;border-radius:4px;background:#e4f0ff26;overflow:hidden;margin-top:26px}
@@ -733,6 +739,14 @@ function attachDashboard(machines,close){
  sources=machines;
  return loadOwn();
 }
+// Older servers name only the ranked projects. The same token total identifies the number.
+function projectNames(p,replay){
+ const numbered=p.replay_projects,sums=new Map(),ranked=new Map();
+ if(numbered)return Object.fromEntries(Object.entries(numbered).filter(([,name])=>name&&typeof name==='string'));
+ for(const row of replay)if(row[10])sums.set(row[10],(sums.get(row[10])||0)+row[4]);
+ for(const {project,tokens} of p.projects?.projects||[])ranked.set(tokens,ranked.has(tokens)?null:project);
+ return Object.fromEntries([...sums].map(([ref,n])=>[ref,ranked.get(n)]).filter(([,name])=>name&&typeof name==='string'));
+}
 function validate(p,year){
  const replay=p.replay_groups??p.replay_entries??p.replay;
  if(!Array.isArray(replay)||replay.some(row=>{
@@ -748,7 +762,7 @@ function validate(p,year){
    tokens:Number.isSafeInteger(tokens)?tokens:0,
    active_days:Number.isInteger(active_days)&&active_days>=0&&active_days<=365?active_days:0
  }));
- return {replay,grouped:!!(p.replay_groups||p.grouped),projects:{projects},timezone:String(p.timezone),fixture:!!p.fixture};
+ return {replay,grouped:!!(p.replay_groups||p.grouped),projects:{projects},replay_projects:projectNames(p,replay),timezone:String(p.timezone),fixture:!!p.fixture};
 }
 function loadFiles(files){
  const machines=files.flat().map(f=>{
@@ -831,7 +845,7 @@ async function readMachines(signal){
  const now=new Date();
  const through=now.getFullYear()===2026?String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0'):'12-31';
  async function annual(source,year,facet){
-   const payload=await source.read('/api/insights?date_from='+year+'-01-01&date_to='+year+'-'+through+'&facets='+facet+(year===2026?',projects':'')+'&include_project_names=false',signal);
+   const payload=await source.read('/api/insights?date_from='+year+'-01-01&date_to='+year+'-'+through+'&facets='+facet+(year===2026?',projects':''),signal);
    // A dropped connection can surface as an empty body.
    if(!payload)throw Error();
    return validate(payload,year);

@@ -2995,7 +2995,7 @@ class UsageEntryStore:
     def replay_rows(
         self, *, since: Optional[datetime], until: Optional[datetime], projects: bool
     ) -> list[dict[str, Any]]:
-        """One record per usage entry, with response-local numeric project references."""
+        """One record per usage entry, with its project and a response-local number for it."""
         mapping = self.session_project_map() if projects else {}
         where, args = self._where(since=since, until=until)
         query = """
@@ -3017,6 +3017,7 @@ class UsageEntryStore:
                 row = dict(record)
                 project = mapping.get(row.pop("file_path"))
                 row["project_ref"] = refs.setdefault(project, len(refs) + 1) if project else 0
+                row["project"] = project
                 row["entries"] = 1
                 if row["day"]:
                     result.append(row)

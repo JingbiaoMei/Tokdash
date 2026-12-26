@@ -455,6 +455,7 @@ def test_replay_entries_hide_identity_and_keep_partial_mirrors_matchable(tmp_pat
     assert all(len(r) == 11 and len(r[9]) == 32 and r[10] == 1 for r in records)
     assert records[0][9] != records[1][9]
     assert "private" not in str(records)
+    assert insights._fold_replay_projects(stored) == {"1": "private-project"}
     assert insights._replay_identity({**stored[0], "cost": 42}) == records[0][9]
     assert "replay_entries" not in insights.DEFAULT_FACETS
 
@@ -475,6 +476,50 @@ def test_replay_groups_sum_entries_and_match_across_machines(fixture_payload):
     assert insights._fold_replay_groups([dict(row, tokens=0)]) == []
     assert "replay_groups" not in insights.DEFAULT_FACETS
     assert sum(g[4] for g in fixture_payload["replay_groups"]) == fixture_payload["totals"]["tokens"]
+
+
+def test_replay_names_projects_unless_anonymised():
+    def replay(**options):
+        return dev_fixtures.dense_insights(FIXTURE_RANGE, facets="replay_groups,projects", seed=1, **options)
+
+    named = replay()
+    refs = {str(row[10]) for row in named["replay_groups"] if row[10]}
+    assert set(named["replay_projects"]) == refs
+    assert set(named["replay_projects"].values()) <= {name for name, _ in dev_fixtures.FIXTURE_PROJECTS}
+    anonymous = replay(include_project_names=False)
+    assert "replay_projects" not in anonymous
+    assert anonymous["replay_groups"] == named["replay_groups"]
+    assert "replay_projects" not in dev_fixtures.dense_insights(FIXTURE_RANGE, facets="replay_groups", seed=1)
+
+
+def test_live_replay_names_projects_unless_anonymised(monkeypatch):
+    row = {
+        "day": "2026-03-01", "hour": 9, "source": "codex", "model": "m", "provider": "", "tokens": 10,
+        "cost": 0.5, "cached": 2, "prompt": 5, "messages": 1, "entries": 1,
+    }
+
+    class Store:
+        def replay_rows(self, *, since, until, projects):
+            return [
+                dict(row, entry_key="a", project_ref=1, project="tokdash"),
+                dict(row, entry_key="b", project_ref=2, project="unused", tokens=0),
+                dict(row, entry_key="c", project_ref=0, project=None),
+            ]
+
+        def session_project_map(self):
+            return {}
+
+        def project_usage_rows(self, **_options):
+            return []
+
+    monkeypatch.setattr(insights, "persistent_usage_db_enabled", lambda: True)
+    monkeypatch.setattr(insights, "CodingToolsUsageTracker", lambda: None)
+    monkeypatch.setattr(insights, "_sync_usage_store", lambda _tracker: (Store(), ["codex"]))
+    monkeypatch.setattr(insights, "_live_insight_rows", lambda *_args, **_options: ([], []))
+    facets = "replay_groups,projects"
+    assert insights.compute_insights(facets=facets)["replay_projects"] == {"1": "tokdash"}
+    assert "tokdash" not in str(insights.compute_insights(facets=facets, include_project_names=False))
+    assert "replay_projects" not in insights.compute_insights(facets="replay_groups")
 
 
 def test_replay_counts_each_project_date_once_and_hides_names():

@@ -1,10 +1,13 @@
 'use strict';
 
-// Pure recap calculations. No project names or paths enter the player.
+// Pure recap calculations. Project names stay in the player. Public media never shows them.
 const RecapData = (()=>{
 function random(seed){
  return () => ((seed = Math.imul(seed,1664525)+1013904223 >>> 0) / 4294967296);
 }
+// Fictional repositories for the public demo, in the order sampleData numbers them.
+const sampleProjects=['atlas-gateway','beacon-console','cinder-ops','delta-api','ember-notes',
+ 'fjord-index','granite-cli','harbor-web','iris-studio'];
 function sampleData(){
  const r=random(4089), replay=[];
  for(let i=0;i<352;i++){
@@ -30,16 +33,18 @@ function sampleData(){
    const project=first&&(day%2===0||day===1)?1:i%7?season:0;
    row.push(i.toString(16).padStart(32,'0'),project);
  });
- const result=combine([{replay,fixture:true}]);
+ const replay_projects=Object.fromEntries(sampleProjects.map((name,i)=>[i+1,name]));
+ const result=combine([{replay,replay_projects,fixture:true}]);
  result.previous=Math.round(total*.62);
  return result;
 }
 const rank = map => [...map].sort(([a,x],[b,y])=>y-x || a.localeCompare(b));
 const add = (map,k,n) => map.set(k,(map.get(k)||0)+n);
-// Project numbers are local to one snapshot. Link two numbers only when the
-// snapshots actually share an entry. Also resolve missing mappings on copies.
+// Project numbers are local to one snapshot. Link two numbers when the snapshots
+// share an entry or give the project the same name, as the dashboard tables do.
+// Also resolve missing mappings on copies.
 function projectLinks(payloads){
- const parent=new Map(), links=new Map();
+ const parent=new Map(), links=new Map(), named=new Map(), names=new Map();
  function root(id){
    while(parent.has(id)){
      const next=parent.get(id);
@@ -48,16 +53,18 @@ function projectLinks(payloads){
    }
    return id;
  }
+ function join(map,key,ref){
+   const id=root(ref), other=root(map.get(key));
+   if(other && other!==id)parent.set(other,id);
+   map.set(key,id);
+ }
  payloads.forEach((p,machine)=>{
-   for(const row of p.replay){
-     if(!row[10])continue;
-     const key=row[9], id=root(machine+'-'+row[10]);
-     const other=root(links.get(key));
-     if(other && other!==id)parent.set(other,id);
-     links.set(key,id);
-   }
+   for(const row of p.replay)if(row[10])join(links,row[9],machine+'-'+row[10]);
+   for(const [ref,name] of Object.entries(p.replay_projects||{}))join(named,name,machine+'-'+ref);
  });
- return key=>root(links.get(key));
+ // The first machine names a project that machines call differently.
+ for(const [name,ref] of named)if(!names.has(root(ref)))names.set(root(ref),name);
+ return {resolve:key=>root(links.get(key)),names};
 }
 // Servers before the replay_groups facet send one row per entry. Fold those rows the
 // way the server does, including the digest, so both kinds match across machines.
@@ -80,7 +87,7 @@ function combine(payloads){
  if(sources.size>1)throw Error('Cannot combine sample and personal histories');
  const widths=new Set(payloads.map(p=>p.replay[0]?.length).filter(Boolean));
  if(widths.size>1)throw Error('Incompatible snapshot formats');
- const resolve=projectLinks(payloads), projects=new Map();
+ const {resolve,names}=projectLinks(payloads), projects=new Map();
  const seen=new Map(), byDate=new Map(), models=new Map();
  const buckets=Array.from({length:24},(_,hour)=>({hour,tokens:0}));
  const history=Array.from({length:12},()=>new Map()), costs=Array(12).fill(0);
@@ -97,7 +104,7 @@ function combine(payloads){
      const month=Number(date.slice(5,7))-1;
      const ref=resolve(row[9]);
      if(ref){
-       if(!projects.has(ref))projects.set(ref,{tokens:0,days:new Set(),monthly:Array(12).fill(0)});
+       if(!projects.has(ref))projects.set(ref,{name:names.get(ref)||'',tokens:0,days:new Set(),monthly:Array(12).fill(0)});
        const project=projects.get(ref);
        project.tokens+=n;
        project.days.add(date);

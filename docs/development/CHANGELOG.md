@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2.8.5 - 2026-12-26
+
+### Added
+
+- Usage and sessions now include additional Codex homes such as ~/.codex2 and ~/.codex-work, including archived rollouts. Set CODEX_HOME to scan only one home. Local quota snapshots distinguish accounts even when Codex omits the account ID. (#347)
+- Pricing DB 2.0.54 adds Tencent HY4.1 Flash. (#346)
+
 ## 2.8.4 - 2026-12-24
 
 ### Added

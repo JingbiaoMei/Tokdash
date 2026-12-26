@@ -7,6 +7,15 @@
   [CHANGELOG.md](https://github.com/JingbiaoMei/Tokdash/blob/main/docs/development/CHANGELOG.md)，本页面在每节末尾附上对应的 PR。
 - 未收录的版本表示尚未翻译，应用内同样回落英文。
 
+## 2.8.5 - 2026-12-26
+
+### 新增
+
+- 用量统计和会话列表现已涵盖 ~/.codex2、~/.codex-work 等其他 Codex 目录，包括已归档的会话。设置 CODEX_HOME 可限定只扫描一个目录。即使 Codex 未提供账号 ID，本地配额快照也能区分不同账号。
+- 价格库 2.0.54 新增腾讯 HY4.1 Flash 的价格。
+
+相关 PR：#347、#346
+
 ## 2.8.4 - 2026-12-24
 
 ### 新增

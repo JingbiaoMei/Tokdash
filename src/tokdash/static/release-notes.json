@@ -1,6 +1,19 @@
 {
-  "current": "2.8.4",
+  "current": "2.8.5",
   "releases": [
+    {
+      "version": "2.8.5",
+      "date": "2026-12-26",
+      "sections": [
+        {
+          "type": "added",
+          "items": [
+            "Usage and sessions now include additional Codex homes such as ~/.codex2 and ~/.codex-work, including archived rollouts. Set CODEX_HOME to scan only one home. Local quota snapshots distinguish accounts even when Codex omits the account ID.",
+            "Pricing DB 2.0.54 adds Tencent HY4.1 Flash."
+          ]
+        }
+      ]
+    },
     {
       "version": "2.8.4",
       "date": "2026-12-24",

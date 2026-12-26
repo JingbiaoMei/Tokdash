@@ -171,3 +171,64 @@ def test_predates_reset_needs_both_times(tmp_path):
     )
 
     assert result == [True, True, False, False, False, False, False]
+
+
+@needs_node
+def test_credential_access_is_asked_for_once(tmp_path: Path):
+    """One switch covers every provider, so nine cards must not each carry the request."""
+    harness = tmp_path / "credential-notice.js"
+    harness.write_text(
+        STUBS
+        + """
+const asked = [];
+const el = (tag) => ({
+  ...makeEl(tag), append(...kids) { this.children.push(...kids); },
+  prepend(kid) { this.children.unshift(kid); }, setAttribute() {},
+  replaceChildren(...kids) { this.children = kids.flatMap((kid) => kid.tag === 'fragment' ? kid.children : [kid]); },
+  addEventListener(_type, run) { this.click = run; },
+});
+document.createElement = el;
+document.createDocumentFragment = () => el('fragment');
+const localHost = () => ({ id: 'local' }), quotaVisibilityHostKey = (id) => id;
+const quotaPresentProviders = () => null, quotaProviderVisible = (key) => ['codex', 'claude', 'kimi'].includes(key);
+const isQuotaUsageBucket = () => true, claudeCardView = () => null;
+const createQuotaProviderIdentity = () => el('i'), quotaProviderCardLabel = (key) => key, quotaProviderPlanLabel = () => '';
+const renderQuotaBucketGroups = () => {}, appendQuotaStatusNotice = () => {};
+const appendQuotaEmptyState = () => {};
+const quotaCardErrorIsAttributed = () => {};
+const renderAntigravityPools = () => {};
+const renderClaudeBuckets = () => {};
+const renderCodexBuckets = () => {};
+const renderMiniMaxBuckets = () => {};
+const renderQuotaDisabledCard = () => {};
+const renderResetCreditsSection = () => {};
+const quotaConsentMeta = (key) => ({ key: `${key}_api`, endpoint: 'e', path: 'p' });
+const enableQuotaProvider = (key) => asked.push(key), setQuotaCredentialScan = (on) => asked.push(`scan:${on}`);
+"""
+        + extract_js_function(
+            index_source(),
+            "function renderQuotaProviderCards(payload, containerOverride = null, ownerServer = localHost()) {",
+        )
+        + """
+const textOf = (node) => [node.textContent, ...node.children.map(textOf)].join(' ');
+const buttons = (node) => [...(node.tag === 'button' ? [node] : []), ...node.children.flatMap(buttons)];
+function render(consent) {
+  const box = el('div');
+  renderQuotaProviderCards({ providers: {}, consent }, box);
+  asked.length = 0;
+  buttons(box).forEach((button) => button.click());
+  return { nodes: box.children.length, first: box.children[0].className,
+           requests: textOf(box).split('quotaCredentialConsent').length - 1, asked: [...asked] };
+}
+process.stdout.write(JSON.stringify({ off: render({}), on: render({ credential_scan: true, codex_api: true }) }));
+""",
+        encoding="utf-8",
+    )
+    out = json.loads(run_node(harness))
+    assert out["off"] == {
+        "nodes": 4, "first": "quota-credential-notice", "requests": 1, "asked": ["scan:true"],
+    }
+    # Once reading is allowed, each provider still asks for its own endpoint.
+    assert out["on"] == {
+        "nodes": 3, "first": "surface p-5", "requests": 0, "asked": ["claude_api", "kimi_api"],
+    }

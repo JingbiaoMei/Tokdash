@@ -742,7 +742,7 @@ def test_a_failed_refresh_keeps_the_empty_state(tmp_path):
 
 
 def test_a_rerender_mid_count_resumes_from_the_number_on_screen(tmp_path):
-    """Cost went $1935.30 -> $2000.00 -> $1528.06 on every language switch.
+    """Cost went $1,935.30 -> $2,000.00 -> $1,528.06 on every language switch.
 
     The resume point lives in the running animation, and cancelCounter() is what
     copies it onto the element. Reading _currentValue before the cancel reads the
@@ -751,16 +751,16 @@ def test_a_rerender_mid_count_resumes_from_the_number_on_screen(tmp_path):
     """
     out = _run(tmp_path, "a-rerender-mid-count-resumes-from-the-live-value")
 
-    live = float(out["liveBefore"].replace("$", ""))
+    live = float(out["liveBefore"].replace("$", "").replace(",", ""))
     assert 1000 < live < 4500, (
         f"the first count-up must still be running when the range re-renders: {out}"
     )
-    resumed = float(out["shortlyAfter"].replace("$", ""))
+    resumed = float(out["shortlyAfter"].replace("$", "").replace(",", ""))
     assert resumed > live * 0.6, (
         f"the re-render restarted from the last completed total instead of the live "
         f"value: {out['liveBefore']} -> {out['shortlyAfter']}"
     )
-    assert out["settled"] == "$4000.00"
+    assert out["settled"] == "$4,000.00"
 
 
 def test_a_range_without_a_token_total_does_not_count_down_from_the_old_one(tmp_path):

@@ -336,7 +336,7 @@
     .tool-chart-legend-swatch{width:15px;height:3px;flex:0 0 auto;border-radius:999px;}
     .tool-chart-legend .tool-identity{gap:6px;}.tool-chart-legend .tool-identity[data-compact="true"] .tool-brand-icon{width:22px;height:22px;}.tool-chart-legend .tool-identity[data-compact="true"] .tool-brand-icon img{width:20px;height:20px;}.tool-chart-legend .tool-brand-label{color:var(--color-muted);font-size:12px;font-weight:650;}
     .tool-chart-legend .tool-identity[data-logo-kind="wordmark"] .tool-brand-label{display:none;}
-    .tool-chart-legend-more{display:inline-flex;align-items:center;min-height:22px;padding-left:2px;color:var(--color-label);font-size:11px;font-weight:700;white-space:nowrap;}
+    .tool-chart-legend-more{display:inline-flex;align-items:center;gap:7px;min-height:22px;padding-left:2px;color:var(--color-label);font-size:11px;font-weight:700;white-space:nowrap;}
 
     .tokdash-loading-placeholder:has(> .tokdash-loading-label) {
       position: relative;
@@ -650,6 +650,8 @@
       min-width: 0;
     }
 
+    .range-picker-group[hidden] { display: none; }
+
     .date-range-control {
       position: relative;
       min-width: min(240px, 100%);
@@ -930,8 +932,14 @@
     .server-inline-editor .ui-input { flex: 1 1 180px; min-width: 0; min-height: 32px; padding: 5px 8px; font-size: 11px; font-family: var(--font-mono); }
     .server-inline-editor .btn { min-height: 32px; padding: 5px 10px; font-size: 11px; }
     .server-host-actions { display: inline-flex; align-items: center; gap: 2px; }
-    .server-add-form { display: grid; gap: 7px; margin-top: 16px; }
-    .server-add-title { margin: 0 0 1px; color: var(--color-muted); font-size: 11px; font-weight: 750; }
+    .server-add { margin-top: 10px; }
+    .server-add > summary { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 11px; border-radius: 10px; background: color-mix(in srgb, var(--color-text) 6%, transparent); color: var(--color-text); font-size: 12px; font-weight: 700; list-style: none; cursor: pointer; }
+    .server-add > summary::-webkit-details-marker { display: none; }
+    .server-add > summary::before { content: "+"; width: 1ch; font-size: 16px; line-height: 1; text-align: center; }
+    .server-add[open] > summary::before { content: "−"; }
+    .server-add > summary:hover { background: color-mix(in srgb, var(--color-text) 11%, transparent); }
+    .server-add > summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+    .server-add-form { display: grid; gap: 7px; margin-top: 10px; }
     .server-add-form .ui-input { min-height: 40px; padding: 8px 11px; border-width: 1px; font-size: 12px; }
     .server-add-form .ui-input[data-invalid="true"] { border-color: #D94848; box-shadow: 0 0 0 3px color-mix(in srgb,#D94848 10%,transparent); }
     .server-form-actions { display: grid; grid-template-columns: minmax(82px,.7fr) minmax(132px,1.3fr); gap: 8px; }
@@ -943,7 +951,7 @@
     .server-access-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; color: var(--color-muted); font-size: 11px; font-weight: 650; }
     .server-access-row[hidden] { display: none; }
     .server-access-row .btn { min-height: 32px; padding: 6px 11px; font-size: 12px; }
-    .settings-preferences { margin-top: 8px; }
+    .settings-preferences { padding-bottom: 14px; }
     .settings-panel .settings-install { margin-top: 10px; min-height: 40px; }
     /* Flat settings sheet: spacing and type carry the structure, so buttons
        inside the modal drop their outlines; ghost chips keep a faint wash so
@@ -2133,10 +2141,11 @@
     .usage-report-kpi-label { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; color: var(--color-label); }
     .usage-report-kpi-value { font-size: clamp(20px, 2.2vw, 27px); font-weight: 800; margin-top: 6px; letter-spacing: -.02em; overflow-wrap: anywhere; }
     .usage-report-kpi-sub { font-size: 12px; color: var(--color-muted); margin-top: 4px; }
-    .usage-report-delta-up { color: #16A34A; font-weight: 800; }
-    .usage-report-delta-down { color: #DC2626; font-weight: 800; }
-    html.dark .usage-report-delta-up { color: #4ADE80; }
-    html.dark .usage-report-delta-down { color: #F87171; }
+    /* Same semantics as the Overview KPI deltas: up is red, down is green. */
+    .usage-report-delta-up { color: #DC2626; font-weight: 800; }
+    .usage-report-delta-down { color: #16A34A; font-weight: 800; }
+    html.dark .usage-report-delta-up { color: #F87171; }
+    html.dark .usage-report-delta-down { color: #4ADE80; }
     #tokenCompositionBar { background: color-mix(in srgb, var(--color-text) 10%, transparent); }
     .comp-chip { background: color-mix(in srgb, var(--color-text) 5%, transparent); border: 1px solid color-mix(in srgb, var(--color-text) 12%, transparent); }
     .kpi-delta { color: var(--color-muted); }
@@ -2551,6 +2560,8 @@
       border-color: var(--color-border);
       background: color-mix(in srgb, var(--color-text) 3%, transparent);
     }
+    .quota-credential-notice { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 12px 16px; border: 1px solid var(--color-border); border-radius: 12px; background: color-mix(in srgb, var(--color-text) 3%, transparent); color: var(--color-muted); font-size: 12px; line-height: 1.5; }
+    .quota-credential-notice p { flex: 1 1 320px; margin: 0; }
     /* KPI cards sparkline stretching */
     #overviewKpiGrid .surface {
       --kpi-card-padding: 1.25rem;
@@ -2599,6 +2610,22 @@
       border-color: transparent;
       box-shadow: none;
     }
+    /* Phones: two summary cards per row, sized so a five-figure cost still fits. */
+    @media (max-width: 639px) {
+      #overviewKpiGrid, #statsSummaryCards, #statsInsightCards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+      #overviewKpiGrid .surface { --kpi-card-padding: 14px; min-height: 128px; }
+      #overviewKpiGrid .overview-token-value-wrap > :first-child, #totalCost { font-size: clamp(16px, 5.4vw, 22px); line-height: 1.25; }
+      #overviewKpiGrid #topModel { font-size: 15px; }
+      :is(#statsSummaryCards, #statsInsightCards) .surface { padding: 14px; overflow-wrap: anywhere; }
+      .session-panel-summary { position: relative; padding-right: 26px; }
+      .session-panel-chev { position: absolute; top: 14px; right: 6px; }
+      .session-panel-kpis { width: 100%; gap: 6px 12px; justify-content: space-between; }
+      #stats-content .usage-report-seg { align-self: flex-start; }
+      .sessions-toolbar-actions { flex-wrap: wrap; }
+      .sessions-toolbar-actions .ui-input { flex: 1 1 100%; }
+      .sessions-toolbar-actions .btn { flex: 1 1 0; }
+    }
+
     .quick-range-btn {
       border-radius: 7px;
       font-size: 11.5px;
@@ -3081,15 +3108,12 @@
     html:not(.dark) .btn-ghost:not([aria-pressed="true"]) { background: color-mix(in srgb, var(--color-text) 4%, transparent) !important; border: 1px solid transparent !important; }
     html:not(.dark) .btn-ghost:not([aria-pressed="true"]):hover { background: color-mix(in srgb, var(--color-text) 8%, transparent) !important; border-color: transparent !important; }
 
-    @media (min-width: 768px) {
-      /* The sidebar already carries these tabs above 768px, so the header row is
-         redundant there. Key the rule on the element id, not on the aria-label:
-         the label is translated, so a value-based selector would stop matching
-         in the other five languages. */
-      #dashboardSectionNav {
-        display: none !important;
-      }
-    }
+    /* The sidebar, a drawer on phones, is the one page menu. This row only holds the
+       selected tab and the short page names for the code that reads them. Key the rule on the element id, not on
+       the aria-label: the label is translated, so a value-based selector would stop
+       matching in the other five languages. */
+    #dashboardSectionNav { display: none !important; }
+    #topbarPageTitle { display: none; }
 
     /* Phone widths turn the sidebar into an off-canvas drawer opened by the
        hamburger, instead of hiding it and scattering mirrors across the top bar.
@@ -3103,22 +3127,33 @@
       pointer-events: none;
       transition: opacity 0.2s ease;
     }
-    /* Stacked phone topbar: center the three control rows (quick ranges,
-       refresh/actions, date picker) so they read as one balanced block. */
-    @media (max-width: 639px) {
-      .topbar-control-rail { justify-items: center; }
-      .range-picker-group,
-      .quick-range-panel,
-      .topbar-actions { justify-content: center; }
-    }
     @media (max-width: 767px) {
+      /* Two rows: menu, page and actions, then the dates. Pages without dates keep
+         the first row only. The drawer names the app, so the title names the page.
+         `header.surface` outranks the utility classes on the same elements. */
+      header.surface { padding: 14px; }
+      header.surface .topbar-layout { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px 10px; align-items: center; }
+      header.surface .topbar-control-rail, header.surface .topbar-actions { display: contents; }
+      header.surface .topbar-brand { grid-area: 1 / 1 / auto / span 2; align-items: center; gap: 12px; min-width: 0; }
+      header.surface .topbar-buttons { grid-area: 1 / 3; }
+      header.surface :is(.topbar-logo, .topbar-app-name, .topbar-version, #refreshBtn > span) { display: none; }
+      #topbarPageTitle { display: inline; overflow-wrap: anywhere; }
+      header.surface h1 { font-family: var(--font-sans); font-size: clamp(15px, 4.7vw, 18px); line-height: 1.2; }
+      header.surface #lastUpdate { margin-top: 2px; }
+      header.surface #refreshBtn { width: 44px; min-width: 0; padding-inline: 0; justify-content: center; }
+      header.surface .range-picker-group { grid-area: 2 / 1; }
+      header.surface .date-range-control { width: 100%; min-width: 0; }
+      header.surface .quick-range-panel { grid-area: 2 / 2 / auto / span 2; width: auto; flex-wrap: nowrap; }
+      header.surface .quick-range-more-menu { left: auto; right: 0; transform-origin: top right; }
+      header.surface #reportPeriodChips { grid-area: 2 / 1 / auto / -1; flex-wrap: wrap; justify-content: flex-start; }
+      #serverCountChip { grid-column: 1 / -1; justify-self: start; }
       /* Hamburger aligned to the logo row (same 44px box) and painted with
          theme-aware ink/border: the ghost button's white-alpha chrome is built
          for dark surfaces and disappears on light ones. */
       #sidebarDrawerBtn {
         display: grid;
         place-items: center;
-        width: 44px;
+        flex: 0 0 44px;
         height: 44px;
         padding: 0 !important;
         border-radius: 12px;
@@ -3132,6 +3167,8 @@
         border-color: color-mix(in srgb, var(--color-text) 22%, transparent) !important;
       }
       #appSidebar {
+        /* The glass colour alone would let the page show through the drawer. */
+        background: linear-gradient(var(--color-surface-glass,transparent),var(--color-surface-glass,transparent)),var(--color-bg) !important;
         position: fixed;
         top: 0;
         left: 0;
@@ -3427,45 +3464,45 @@
     <!-- Navigation Menu Items with Clean SVGs -->
     <nav class="flex-1 px-2.5 py-3 space-y-1 overflow-y-auto" data-i18n-aria="navMainSidebar" aria-label="Main sidebar navigation">
       <div class="text-[11.5px] font-bold uppercase tracking-wider px-3 pt-2 pb-1" style="color: var(--color-muted);" data-i18n="navTelemetry">Telemetry</div>
-      <a class="sidebar-nav-item active" data-tab-target="overview" onclick="activateDashboardTab('overview')">
+      <button type="button" class="sidebar-nav-item w-full !text-left active" data-tab-target="overview" aria-current="page" onclick="activateDashboardTab('overview')">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-indigo-400"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
         <span data-i18n="overview">Overview</span>
-      </a>
+      </button>
       <span id="hermesSsePulseDot" style="display:none;"></span>
-      <a class="sidebar-nav-item" data-tab-target="sessions" onclick="activateDashboardTab('sessions')">
+      <button type="button" class="sidebar-nav-item w-full !text-left" data-tab-target="sessions" onclick="activateDashboardTab('sessions')">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-sky-400"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
         <span data-i18n="navSessions">Sessions Explorer</span>
-      </a>
+      </button>
       <div class="text-[11.5px] font-bold uppercase tracking-wider px-3 pt-3 pb-1" style="color: var(--color-muted);" data-i18n="navIntelligence">Intelligence</div>
 
-      <a class="sidebar-nav-item" data-tab-target="stats" onclick="activateDashboardTab('stats')">
+      <button type="button" class="sidebar-nav-item w-full !text-left" data-tab-target="stats" onclick="activateDashboardTab('stats')">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-yellow-400"><line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/></svg>
         <span data-i18n="navStats">Stats & Heatmap</span>
-      </a>
+      </button>
 
-      <a class="sidebar-nav-item" data-tab-target="report" onclick="activateDashboardTab('report')">
+      <button type="button" class="sidebar-nav-item w-full !text-left" data-tab-target="report" onclick="activateDashboardTab('report')">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-emerald-400"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
         <span data-i18n="navReport">Usage Report</span>
-      </a>
+      </button>
 
-      <a class="sidebar-nav-item" data-tab-target="speed" onclick="activateDashboardTab('speed')">
+      <button type="button" class="sidebar-nav-item w-full !text-left" data-tab-target="speed" onclick="activateDashboardTab('speed')">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-orange-400"><path d="M4 17a9 9 0 1 1 16 0"/><path d="m12 13 4-5"/><circle cx="12" cy="13" r="1"/></svg>
         <span data-i18n="usageReportSpeedTitle">Model output speed</span>
-      </a>
+      </button>
 
       <div class="text-[11.5px] font-bold uppercase tracking-wider px-3 pt-3 pb-1" style="color: var(--color-muted);" data-i18n="navInfrastructure">Infrastructure</div>
-      <a class="sidebar-nav-item" data-tab-target="quota" onclick="activateDashboardTab('quota')">
+      <button type="button" class="sidebar-nav-item w-full !text-left" data-tab-target="quota" onclick="activateDashboardTab('quota')">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-cyan-400"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
         <span data-i18n="navQuota">Quota & Budgets</span>
-      </a>
-      <a class="sidebar-nav-item" data-tab-target="servers" onclick="activateDashboardTab('servers')">
+      </button>
+      <button type="button" class="sidebar-nav-item w-full !text-left" data-tab-target="servers" onclick="activateDashboardTab('servers')">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-indigo-400"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg>
         <span data-i18n="servers">Servers</span>
-      </a>
-      <a class="sidebar-nav-item" data-tab-target="pricing" onclick="activateDashboardTab('pricing')">
+      </button>
+      <button type="button" class="sidebar-nav-item w-full !text-left" data-tab-target="pricing" onclick="activateDashboardTab('pricing')">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-pink-400"><line x1="12" x2="12" y1="2" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
         <span data-i18n="navPricing">Pricing DB</span>
-      </a>
+      </button>
     </nav>
 
     <!-- Sidebar Footer Quick Actions -->
@@ -3506,19 +3543,19 @@
 
       <!-- Top bar -->
       <header class="surface p-5 sm:p-6 mb-4">
-      <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-        <div class="flex items-start gap-4">
+      <div class="topbar-layout flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+        <div class="topbar-brand flex items-start gap-4">
           <button id="sidebarDrawerBtn" class="btn btn-ghost md:hidden" type="button" data-i18n-aria="menu" aria-label="Menu" data-i18n-title="menu" aria-controls="appSidebar" aria-expanded="false" onclick="toggleSidebarDrawer()">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke-linecap="round"/></svg>
           </button>
-          <div class="h-11 w-11 flex items-center justify-center">
+          <div class="topbar-logo h-11 w-11 flex items-center justify-center">
             <script>document.write(`<img src="${window.tokdashPath('/static/icons/logo.png')}" alt="Tokdash logo" width="44" height="44" style="display:block; width:44px; height:44px; object-fit:contain;" />`);</script>
           </div>
           <div>
             <div class="flex flex-wrap items-center gap-2.5">
               <div class="flex items-center gap-2">
-                <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight mono text-slate-900 dark:text-white">Tokdash</h1>
-                <span class="text-[9px] font-bold px-1.5 py-0.5 rounded font-mono" style="background: color-mix(in srgb, var(--color-text) 7%, transparent); color: var(--color-muted); border: 1px solid var(--color-border);" data-app-version>v—</span>
+                <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight mono text-slate-900 dark:text-white"><span class="topbar-app-name">Tokdash</span><span id="topbarPageTitle" data-i18n="overview">Overview</span></h1>
+                <span class="topbar-version text-[9px] font-bold px-1.5 py-0.5 rounded font-mono" style="background: color-mix(in srgb, var(--color-text) 7%, transparent); color: var(--color-muted); border: 1px solid var(--color-border);" data-app-version>v—</span>
               </div>
             </div>
             <p id="lastUpdate" class="tokdash-loading-placeholder text-xs mt-2" style="color: var(--color-label);"><span class="tokdash-loading-label">Loading...</span></p>
@@ -3557,7 +3594,7 @@
 
           <div class="topbar-actions">
             <!-- Top action row: Refresh + 1-Click Light/Dark Theme Switch -->
-            <div class="flex items-center gap-2">
+            <div class="topbar-buttons flex items-center gap-2">
               <div class="refresh-control">
                 <button id="refreshBtn" class="btn btn-primary" aria-label="Refresh dashboard" aria-controls="refreshReport" aria-expanded="false">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -3593,16 +3630,6 @@
                   <p id="refreshReportRetained" class="refresh-report-retained" hidden></p>
                 </section>
               </div>
-
-              <!-- Mobile-only entry points: the sidebar (and with it Settings and
-                   What's New) is display:none below 768px, so these mirror it in the
-                   top action row. Hidden at md+ where the sidebar carries them. -->
-              <button id="mobileSettingsBtn" class="btn btn-ghost compact-control rounded-lg md:hidden" type="button" data-i18n-aria="settings" aria-label="Settings" title="Settings" data-i18n-title="settings" onclick="openSettingsModal()">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-purple-400" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l-2.86 2.86A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1.4 1.6H9.55a1.7 1.7 0 0 0-1.08-1.66 1.7 1.7 0 0 0-1.88.34l-2.86-2.86A1.7 1.7 0 0 0 4.07 15a1.7 1.7 0 0 0-1.77-1.4V9.55a1.7 1.7 0 0 0 1.66-1.08 1.7 1.7 0 0 0-.34-1.88l2.86-2.86A1.7 1.7 0 0 0 8.36 4.07 1.7 1.7 0 0 0 9.76 2.3h4.05a1.7 1.7 0 0 0 1.08 1.66 1.7 1.7 0 0 0 1.88-.34l2.86 2.86a1.7 1.7 0 0 0-.34 1.88 1.7 1.7 0 0 0 1.77 1.4v4.05A1.7 1.7 0 0 0 19.4 15Z"/></svg>
-              </button>
-              <button id="mobileReleaseNotesBtn" class="btn btn-ghost compact-control rounded-lg md:hidden" type="button" data-i18n-aria="whatsNew" aria-label="What's new" title="What's new" data-i18n-title="whatsNew" onclick="openReleaseNotesModal()">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-indigo-400" aria-hidden="true"><path d="M6.5 4.5h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z"/><path d="M8 9h8M8 12h8M8 15h5"/></svg>
-              </button>
 
               <!-- Quick Theme Mode Toggle (Sun/Moon) -->
               <button id="themeToggleQuick" class="btn btn-ghost compact-control rounded-lg" type="button" data-i18n-aria="toggleLightDark" aria-label="Toggle Light / Dark mode" data-i18n-title="toggleLightDark" title="Toggle Light / Dark mode" onclick="toggleThemeQuick()">
@@ -3945,7 +3972,7 @@
         <div class="flex items-center gap-2 overflow-x-auto py-1" id="sessionsQuickFilterBar">
           <button class="modern-tool-pill active" type="button" data-tool="all" onclick="filterSessionPanels('all', this)" title="All Tools" data-i18n-title="allTools" aria-label="All Tools" data-i18n-aria="allTools"><svg class="modern-tool-pill-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg><span class="tool-brand-label" data-i18n="allTools">All Tools</span></button>
         </div>
-        <div class="flex items-center gap-2 flex-shrink-0">
+        <div class="sessions-toolbar-actions flex items-center gap-2 flex-shrink-0">
           <input type="text" id="sessionSearchInput" class="ui-input text-xs py-1.5 px-3 rounded-lg" data-i18n-placeholder="searchSessions" placeholder="Search sessions/projects..." oninput="filterSessionsBySearch(this.value)" />
           <button id="sessionsExpandAll" class="btn btn-ghost" type="button" data-i18n="sessionsExpandAll">Expand all</button>
           <button id="sessionsCollapseAll" class="btn btn-ghost" type="button" data-i18n="sessionsCollapseAll">Collapse all</button>
@@ -5586,17 +5613,19 @@
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
           <h2 id="statsViewTitle" class="text-base font-extrabold mono" data-i18n="dailyActivity">Daily Activity</h2>
           <div class="flex flex-col sm:flex-row gap-2 sm:items-center">
-            <div class="flex gap-2">
-              <button id="viewMonth" class="btn btn-primary" type="button" data-i18n="month">Month</button>
-              <button id="viewYear" class="btn btn-ghost" type="button" data-i18n="year">Year</button>
-              <button id="view3D" class="btn btn-ghost" type="button" data-i18n="threeD">3D</button>
-              <button id="viewProfile" class="btn btn-ghost" type="button" data-i18n="profileView">Profile</button>
+            <div class="usage-report-seg" role="group" aria-labelledby="statsViewTitle">
+              <button id="viewMonth" type="button" aria-pressed="true" data-i18n="month">Month</button>
+              <button id="viewYear" type="button" aria-pressed="false" data-i18n="year">Year</button>
+              <button id="view3D" type="button" aria-pressed="false" data-i18n="threeD">3D</button>
+              <button id="viewProfile" type="button" aria-pressed="false" data-i18n="profileView">Profile</button>
             </div>
-            <div id="statsMetricControls" class="flex items-center gap-2 rounded-xl border px-2 py-1.5" style="border-color: var(--color-border); background: color-mix(in srgb, var(--color-surface-glass) 90%, var(--color-bg));">
-              <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--color-label);" data-i18n="calendarMetric">Metric</span>
-              <button id="metricTokensBtn" class="btn btn-primary" type="button" style="min-height:36px; padding:8px 12px;" data-i18n="metricTokens">Tokens</button>
-              <button id="metricCostBtn" class="btn btn-ghost" type="button" style="min-height:36px; padding:8px 12px;" data-i18n="metricCost">Cost</button>
-              <button id="metricMessagesBtn" class="btn btn-ghost" type="button" style="min-height:36px; padding:8px 12px;" data-i18n="metricMessages">Messages</button>
+            <div id="statsMetricControls" class="flex items-center gap-2">
+              <span id="statsMetricLabel" class="text-xs font-semibold uppercase tracking-wider" style="color: var(--color-label);" data-i18n="calendarMetric">Metric</span>
+              <div class="usage-report-seg" role="group" aria-labelledby="statsMetricLabel">
+                <button id="metricTokensBtn" type="button" aria-pressed="true" data-i18n="metricTokens">Tokens</button>
+                <button id="metricCostBtn" type="button" aria-pressed="false" data-i18n="metricCost">Cost</button>
+                <button id="metricMessagesBtn" type="button" aria-pressed="false" data-i18n="metricMessages">Messages</button>
+              </div>
             </div>
           </div>
         </div>
@@ -6740,36 +6769,6 @@
                       <button id="updateSkipBtn" class="update-skip-btn" data-i18n="updateSkip">Skip this version</button>
                     </div>
                   </div>
-                  <section class="servers-settings" style="display:grid;gap:6px">
-                    <strong class="settings-label" data-i18n="usageReportSpeedTitle">Model output speed</strong>
-                    <label class="servers-master-toggle">
-                      <input id="speedIncludeRequestWindows" type="checkbox" onchange="usageReportSpeedSetRequestWindows(this.checked)" aria-describedby="speedTimingHint">
-                      <span data-i18n="usageReportSpeedIncludeRequests">Include whole-request measurements</span>
-                    </label>
-                    <p id="speedTimingHint" style="margin:0;color:var(--color-muted);font-size:11px;line-height:1.6" data-i18n="usageReportSpeedTimingHint">By default, show generation windows that exclude the initial wait. Enable to also include whole requests and show timing labels.</p>
-                  </section>
-                  <section id="serversSettings" class="servers-settings">
-                    <div class="servers-settings-head">
-                      <strong class="settings-label" data-i18n="servers">Servers</strong>
-                      <label class="servers-master-toggle"><input id="allServersToggle" type="checkbox"> <span data-i18n="allServers">Use all</span></label>
-                    </div>
-                    <div id="serverSettingsList" class="server-settings-list"></div>
-                    <div class="server-add-form">
-                      <p class="server-add-title" data-i18n="addAServer">Add a server</p>
-                      <input id="serverUrlInput" class="ui-input" type="text" data-i18n-placeholder="serverUrl" placeholder="host:55423/tokdash" aria-describedby="serverFormStatus">
-                      <input id="serverLabelInput" class="ui-input" type="text" data-i18n-placeholder="serverLabelOptional" placeholder="Name (optional)">
-                      <input id="serverTokenInput" class="ui-input" type="password" autocomplete="off" spellcheck="false" data-i18n-placeholder="serverAccessTokenOptional" data-i18n-aria="serverAccessTokenOptional" placeholder="Access token (optional)" aria-label="Access token (optional)">
-                      <div class="server-form-actions">
-                        <button id="testServerBtn" class="btn btn-ghost" type="button" data-i18n="testServer">Test</button>
-                        <button id="addServerBtn" class="btn btn-primary" type="button" data-i18n="addServer">Add server</button>
-                      </div>
-                      <p id="serverFormStatus" class="server-form-status" data-state="neutral" aria-live="polite" data-i18n="serverHint">Check the URL, then test or add.</p>
-                    </div>
-                    <div id="accessSignOutRow" class="server-access-row" hidden>
-                      <span data-i18n="accessSignedIn">Signed in to this server with an access token</span>
-                      <button id="accessSignOutBtn" class="btn btn-ghost" type="button" data-i18n="accessSignOut">Sign out</button>
-                    </div>
-                  </section>
                   <div class="settings-preferences">
                     <div class="settings-row">
                       <span class="settings-label" data-i18n="language">Language</span>
@@ -6820,6 +6819,38 @@
                       </button>
                     </div>
                   </div>
+                  <section id="serversSettings" class="servers-settings">
+                    <div class="servers-settings-head">
+                      <strong class="settings-label" data-i18n="servers">Servers</strong>
+                      <label class="servers-master-toggle"><input id="allServersToggle" type="checkbox"> <span data-i18n="allServers">Use all</span></label>
+                    </div>
+                    <div id="serverSettingsList" class="server-settings-list"></div>
+                    <details class="server-add">
+                      <summary data-i18n="addAServer">Add a server</summary>
+                      <div class="server-add-form">
+                        <input id="serverUrlInput" class="ui-input" type="text" data-i18n-placeholder="serverUrl" placeholder="host:55423/tokdash" aria-describedby="serverFormStatus">
+                        <input id="serverLabelInput" class="ui-input" type="text" data-i18n-placeholder="serverLabelOptional" placeholder="Name (optional)">
+                        <input id="serverTokenInput" class="ui-input" type="password" autocomplete="off" spellcheck="false" data-i18n-placeholder="serverAccessTokenOptional" data-i18n-aria="serverAccessTokenOptional" placeholder="Access token (optional)" aria-label="Access token (optional)">
+                        <div class="server-form-actions">
+                          <button id="testServerBtn" class="btn btn-ghost" type="button" data-i18n="testServer">Test</button>
+                          <button id="addServerBtn" class="btn btn-primary" type="button" data-i18n="addServer">Add server</button>
+                        </div>
+                        <p id="serverFormStatus" class="server-form-status" data-state="neutral" aria-live="polite" data-i18n="serverHint">Check the URL, then test or add.</p>
+                      </div>
+                    </details>
+                    <div id="accessSignOutRow" class="server-access-row" hidden>
+                      <span data-i18n="accessSignedIn">Signed in to this server with an access token</span>
+                      <button id="accessSignOutBtn" class="btn btn-ghost" type="button" data-i18n="accessSignOut">Sign out</button>
+                    </div>
+                  </section>
+                  <section class="servers-settings" style="display:grid;gap:6px">
+                    <strong class="settings-label" data-i18n="usageReportSpeedTitle">Model output speed</strong>
+                    <label class="servers-master-toggle">
+                      <input id="speedIncludeRequestWindows" type="checkbox" onchange="usageReportSpeedSetRequestWindows(this.checked)" aria-describedby="speedTimingHint">
+                      <span data-i18n="usageReportSpeedIncludeRequests">Include whole-request measurements</span>
+                    </label>
+                    <p id="speedTimingHint" style="margin:0;color:var(--color-muted);font-size:11px;line-height:1.6" data-i18n="usageReportSpeedTimingHint">By default, show generation windows that exclude the initial wait. Enable to also include whole requests and show timing labels.</p>
+                  </section>
                   <button id="installBtn" class="btn btn-ghost settings-install" type="button" style="display:none;" data-i18n-title="installApp" data-i18n-aria="installApp" aria-label="Install Tokdash as an app">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     <span data-i18n="install">Install</span>
@@ -13197,8 +13228,11 @@
     // Format currency (USD — the dashboard's native unit; the multi-currency
     // selector was removed with the unsourced FX-rate table it depended on).
     function formatCurrency(num) {
-      const n = Number(num ?? 0);
-      return '$' + n.toFixed(2);
+      // Session tables format thousands of costs, so keep one formatter per locale.
+      const formats = formatCurrency.formats ||= {};
+      const locale = langLocale();
+      formats[locale] ||= new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return '$' + formats[locale].format(Number(num ?? 0));
     }
 
 
@@ -14978,18 +15012,7 @@
         outputSpeedRenderControls();
         usageReportRenderSpeed();
       }
-      // Which quota layout is on screen follows the last render (a null owner means the
-      // per-host blocks), not the current selection: a partial or failed load can leave the
-      // blocks up with one cached row, or the single view up with a multi selection.
-      if (!quotaSingleScopeOwner && lastQuotaServerRows.length) {
-        document.getElementById('quotaServerBlocks')?.replaceChildren();
-        lastQuotaServerRows.forEach((row) => renderQuotaServerBlock(row.server, row.payload, row.history));
-      } else {
-        if (lastQuotaPayload) renderQuotaProviderCards(lastQuotaPayload, null, quotaSingleScopeServer());
-        if (lastQuotaHistory) renderQuotaCharts(lastQuotaHistory, { present: quotaPresentProviders(lastQuotaPayload), hostKey: quotaSingleScopeHostKey() });
-        if (lastQuotaPayload) renderQuotaSettings(lastQuotaPayload);
-        if (lastQuotaPayload) syncQuotaSingleVisibility(lastQuotaPayload);
-      }
+      repaintQuota();
       renderServerSettings();
       renderServerFormStatus();
       if (lastRefreshReport && !document.getElementById('refreshReport')?.hidden) {
@@ -15016,6 +15039,21 @@
       }
       renderActivityInsights();
       renderOverviewActiveTime();
+    }
+
+    function repaintQuota() {
+      // Which quota layout is on screen follows the last render (a null owner means the
+      // per-host blocks), not the current selection: a partial or failed load can leave the
+      // blocks up with one cached row, or the single view up with a multi selection.
+      if (!quotaSingleScopeOwner && lastQuotaServerRows.length) {
+        document.getElementById('quotaServerBlocks')?.replaceChildren();
+        lastQuotaServerRows.forEach((row) => renderQuotaServerBlock(row.server, row.payload, row.history));
+      } else {
+        if (lastQuotaPayload) renderQuotaProviderCards(lastQuotaPayload, null, quotaSingleScopeServer());
+        if (lastQuotaHistory) renderQuotaCharts(lastQuotaHistory, { present: quotaPresentProviders(lastQuotaPayload), hostKey: quotaSingleScopeHostKey() });
+        if (lastQuotaPayload) renderQuotaSettings(lastQuotaPayload);
+        if (lastQuotaPayload) syncQuotaSingleVisibility(lastQuotaPayload);
+      }
     }
 
     function rerenderPresentation() {
@@ -15052,6 +15090,8 @@
         usageReportRenderHeat(usageReportState.model);
         usageReportRenderShare(usageReportState.model).catch(() => {});
       }
+      // Quota charts carry the theme's ink and palette too.
+      repaintQuota();
       // The session modal paints its charts with the theme's own ink, so an open
       // modal follows a light/dark switch instead of keeping the old tick and
       // series colours.
@@ -15238,18 +15278,22 @@
       const legend = document.getElementById('toolChartLegend');
       if (!legend) return;
       const fragment = document.createDocumentFragment();
-      const visibleEntries = entries.slice(0, 6);
+      const addSwatch = (item, color) => {
+        const swatch = document.createElement('span');
+        swatch.className = 'tool-chart-legend-swatch';
+        swatch.style.backgroundColor = color;
+        swatch.setAttribute('aria-hidden', 'true');
+        item.append(swatch);
+      };
+      // `colors` holds one per slice. With more tools than slices, the last slice
+      // is the rest of them together.
+      const visibleEntries = entries.length > colors.length ? entries.slice(0, colors.length - 1) : entries;
       visibleEntries.forEach(([tool], index) => {
         const item = document.createElement('span');
         item.className = 'tool-chart-legend-item';
         item.setAttribute('role', 'listitem');
-
-        const swatch = document.createElement('span');
-        swatch.className = 'tool-chart-legend-swatch';
-        swatch.style.backgroundColor = colors[index];
-        swatch.setAttribute('aria-hidden', 'true');
-
-        item.append(swatch, createToolIdentity(tool, { compact: true }));
+        addSwatch(item, colors[index]);
+        item.append(createToolIdentity(tool, { compact: true }));
         fragment.appendChild(item);
       });
       const hiddenCount = entries.length - visibleEntries.length;
@@ -15257,7 +15301,10 @@
         const more = document.createElement('span');
         more.className = 'tool-chart-legend-more';
         more.setAttribute('role', 'listitem');
-        more.textContent = t('moreTools').replace('{n}', hiddenCount);
+        addSwatch(more, colors[colors.length - 1]);
+        const count = document.createElement('span');
+        count.textContent = t('moreTools').replace('{n}', hiddenCount);
+        more.append(count);
         fragment.appendChild(more);
       }
       legend.replaceChildren(fragment);
@@ -15439,6 +15486,10 @@
       return `${startText} – ${formatDateRangeDate(end, lang)}`;
     }
 
+    function isPhoneTopbar() {
+      return !!window.matchMedia?.('(max-width: 767px)').matches;
+    }
+
     function syncDateRangeControl() {
       const trigger = document.getElementById('dateRangeTrigger');
       const preset = document.getElementById('dateRangePresetLabel');
@@ -15461,7 +15512,8 @@
       const moreLabel = document.getElementById('quickRangeMoreLabel');
       moreToggle?.setAttribute('aria-pressed', String(isSecondaryActive));
       if (moreLabel) {
-        moreLabel.textContent = isSecondaryActive ? t(activeQuickRange) : t('moreRanges');
+        // On a phone the date picker beside this button already names the range.
+        moreLabel.textContent = isSecondaryActive && !isPhoneTopbar() ? t(activeQuickRange) : t('moreRanges');
       }
     }
 
@@ -15702,8 +15754,11 @@
       // single-row fit (see the 640–1279px flex-wrap rule).
       if (window.getComputedStyle(quickRangePanel).flexWrap !== 'nowrap') return;
 
+      // A phone shares one row with the date picker, which already names the range,
+      // so every preset goes behind More there.
+      const phone = isPhoneTopbar();
       for (let index = quickRangePrimaryButtons.length - 1;
-        index > 0 && quickRangeRequiredWidth() > quickRangePanel.clientWidth;
+        index >= 0 && (phone || (index > 0 && quickRangeRequiredWidth() > quickRangePanel.clientWidth));
         index -= 1) {
         quickRangeMoreMenu.prepend(quickRangePrimaryButtons[index]);
         syncDateRangeControl();
@@ -19325,10 +19380,18 @@
 
       const entries = Object.entries(byTool || {}).filter(([, v]) => Number(v?.tokens || 0) > 0)
         .sort((a, b) => Number(b[1].tokens || 0) - Number(a[1].tokens || 0));
-      const labels = entries.map(([tool]) => formatToolName(tool));
-      const values = entries.map(([, v]) => Number(v?.tokens || 0));
       const palette = getChartPalette();
-      const colors = values.map((_, i) => palette[i % palette.length]);
+      // A repeated colour would name two tools at once, so tools past the
+      // palette share its last colour as one slice.
+      const named = entries.length > palette.length ? entries.slice(0, palette.length - 1) : entries;
+      const rest = entries.slice(named.length);
+      const labels = named.map(([tool]) => formatToolName(tool));
+      const values = named.map(([, v]) => Number(v?.tokens || 0));
+      if (rest.length) {
+        labels.push(t('moreTools').replace('{n}', rest.length));
+        values.push(rest.reduce((sum, [, v]) => sum + Number(v?.tokens || 0), 0));
+      }
+      const colors = palette.slice(0, values.length);
       // Plain HTML, so it must keep rendering when Chart.js is missing: the
       // legend is the only thing left that names the tools. createChart below
       // is what absorbs the missing library, which is why there is no guard
@@ -19388,6 +19451,7 @@
       const values = byCost.map((m) => m.cost);
 
       if (!modelChart) {
+        const ink = sessionChartInk();
         modelChart = createChart(ctx, {
           type: 'bar',
           data: {
@@ -19408,16 +19472,16 @@
             animation: false,
             scales: {
               x: {
-                ticks: { color: '#475569', font: { size: 11 } },
+                ticks: { color: ink.tick, font: { size: 11 } },
                 grid: { display: false },
               },
               y: {
                 beginAtZero: true,
                 ticks: {
-                  color: '#475569',
-                  callback: (value) => `$${value}`,
+                  color: ink.tick,
+                  callback: (value) => `$${formatNumber(value)}`,
                 },
-                grid: { color: 'rgba(226,232,240,0.8)' },
+                grid: { color: ink.grid },
               },
             },
             plugins: {
@@ -20902,6 +20966,7 @@
       const order = ['codex', 'claude', 'antigravity', 'minimax', 'kimi', 'grok', 'zai', 'opencode_go', 'commandcode'];
       const cards = document.createDocumentFragment();
       let renderedCards = 0;
+      let needsCredentialScan = false;
 
       order.forEach((providerKey) => {
         // Provider-visibility dropdown: skip providers the user has hidden or that
@@ -20999,30 +21064,24 @@
         }
         const consent = payload?.consent || {};
         const consentMeta = quotaConsentMeta(providerKey);
-        if (consentMeta.key && (!consent.credential_scan || !consent[consentMeta.key])) {
+        if (consentMeta.key && !consent.credential_scan) needsCredentialScan = true;
+        else if (consentMeta.key && !consent[consentMeta.key]) {
           const consentBox = document.createElement('div');
           consentBox.className = 'mt-4 pt-4';
           consentBox.style.borderTop = '1px solid var(--color-border)';
           const desc = document.createElement('div');
           desc.className = 'text-xs mb-3';
           desc.style.color = 'var(--color-muted)';
-          if (!consent.credential_scan) {
-            desc.textContent = t('quotaCredentialConsent');
-          } else {
-            const leadKey = providerKey === 'codex' ? 'quotaConsentLeadCodex' : 'quotaConsentLeadOther';
-            desc.textContent = t(leadKey)
-              .replace('{provider}', quotaProviderLabel(providerKey))
-              .replace('{endpoint}', consentMeta.endpoint)
-              .replace('{path}', consentMeta.path);
-          }
+          const leadKey = providerKey === 'codex' ? 'quotaConsentLeadCodex' : 'quotaConsentLeadOther';
+          desc.textContent = t(leadKey)
+            .replace('{provider}', quotaProviderLabel(providerKey))
+            .replace('{endpoint}', consentMeta.endpoint)
+            .replace('{path}', consentMeta.path);
           const button = document.createElement('button');
           button.className = 'btn btn-ghost';
           button.type = 'button';
-          button.textContent = t(consent.credential_scan ? 'enableQuotaApi' : 'enableQuotaCredentialScan');
-          button.addEventListener('click', () => {
-            if (consent.credential_scan) enableQuotaProvider(consentMeta.key, ownerServer);
-            else setQuotaCredentialScan(true, ownerServer);
-          });
+          button.textContent = t('enableQuotaApi');
+          button.addEventListener('click', () => enableQuotaProvider(consentMeta.key, ownerServer));
           consentBox.appendChild(desc);
           consentBox.appendChild(button);
           card.appendChild(consentBox);
@@ -21039,6 +21098,20 @@
         return;
       }
       container.replaceChildren(cards);
+      // One switch covers every provider on this server, so ask once above the cards.
+      if (needsCredentialScan) {
+        const notice = document.createElement('div');
+        notice.className = 'quota-credential-notice';
+        const text = document.createElement('p');
+        text.textContent = t('quotaCredentialConsent');
+        const allow = document.createElement('button');
+        allow.className = 'btn btn-ghost';
+        allow.type = 'button';
+        allow.textContent = t('enableQuotaCredentialScan');
+        allow.addEventListener('click', () => setQuotaCredentialScan(true, ownerServer));
+        notice.append(text, allow);
+        container.prepend(notice);
+      }
     }
 
     // TASK 1: the backend still returns one history series per antigravity model bucket;
@@ -21434,9 +21507,11 @@
       // TASK C: at day granularity (7d / 30d / All Time) the clock time on each tick is
       // noise, so formatQuotaAxisLabel drops it and shows the date only; hour granularity
       // (24h) keeps date+time.
+      const ink = sessionChartInk();
+      const legend = { position: 'bottom', labels: { color: ink.legend } };
       const xLinearTicks = {
-        ticks: { color: '#475569', maxTicksLimit: 8, callback: (value) => formatQuotaAxisLabel(Number(value) / 1000, granularity) },
-        grid: { color: 'rgba(226,232,240,0.55)' },
+        ticks: { color: ink.tick, maxTicksLimit: 8, callback: (value) => formatQuotaAxisLabel(Number(value) / 1000, granularity) },
+        grid: { color: ink.grid },
         type: 'linear',
       };
       const linearTooltipTitle = (items) => (items[0] ? formatQuotaAxisLabel(Number(items[0].parsed.x) / 1000, granularity) : '');
@@ -21451,8 +21526,8 @@
             maintainAspectRatio: false,
             animation: false,
             interaction: { mode: 'nearest', axis: 'x', intersect: false },
-            scales: { x: xLinearTicks, y: { min: 0, max: 100, ticks: { color: '#475569' }, grid: { color: 'rgba(226,232,240,0.55)' } } },
-            plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { title: linearTooltipTitle } } },
+            scales: { x: xLinearTicks, y: { min: 0, max: 100, ticks: { color: ink.tick }, grid: { color: ink.grid } } },
+            plugins: { legend, tooltip: { callbacks: { title: linearTooltipTitle } } },
           },
         });
         quotaUtilizationCharts.set(chartKey, chart);
@@ -21469,10 +21544,10 @@
             animation: false,
             interaction: { mode: 'nearest', axis: 'x', intersect: false },
             scales: {
-              x: { type: 'category', ticks: { color: '#475569', autoSkip: true, maxTicksLimit: 8 }, grid: { color: 'rgba(226,232,240,0.55)' } },
-              y: { beginAtZero: true, ticks: { color: '#475569' }, grid: { color: 'rgba(226,232,240,0.55)' } },
+              x: { type: 'category', ticks: { color: ink.tick, autoSkip: true, maxTicksLimit: 8 }, grid: { color: ink.grid } },
+              y: { beginAtZero: true, ticks: { color: ink.tick }, grid: { color: ink.grid } },
             },
-            plugins: { legend: { position: 'bottom' } },
+            plugins: { legend },
           },
         });
         quotaConsumptionCharts.set(chartKey, chart);
@@ -27237,8 +27312,17 @@
       }
 
       document.querySelectorAll('.sidebar-nav-item').forEach((item) => {
-        item.classList.toggle('active', item.dataset.tabTarget === tab);
+        const current = item.dataset.tabTarget === tab;
+        item.classList.toggle('active', current);
+        if (current) item.setAttribute('aria-current', 'page');
+        else item.removeAttribute('aria-current');
       });
+      const pageTitle = document.getElementById('topbarPageTitle');
+      if (pageTitle) {
+        // The tab's short label: the sidebar's longer one does not fit a phone.
+        pageTitle.dataset.i18n = button.dataset.i18n;
+        pageTitle.textContent = button.textContent;
+      }
       sessionSpeedExplorerNavigation(tab);
 
       if (tab !== 'overview') {
@@ -27257,10 +27341,14 @@
       // whole periods instead, so the two swap in the same strip of the top bar.
       // The speed page walks the shared range with its own period control, so the
       // quick ranges step aside there too and leave the picker for custom dates.
+      // Stats, Quota and Pricing do not read the shared range at all.
+      const usesSharedRange = ['overview', 'sessions', 'servers'].includes(tab);
+      const rangePicker = document.querySelector('.range-picker-group');
+      if (rangePicker) rangePicker.hidden = !usesSharedRange && tab !== 'speed';
       const overviewRanges = document.getElementById('overviewQuickRanges');
       const reportChips = document.getElementById('reportPeriodChips');
       if (overviewRanges && reportChips) {
-        overviewRanges.hidden = tab === 'report' || tab === 'speed';
+        overviewRanges.hidden = !usesSharedRange;
         reportChips.hidden = tab !== 'report';
         if (tab === 'report') usageReportRenderPeriodChips();
       }
@@ -27465,6 +27553,7 @@
       const labels = turns.map((_, i) => `T${i + 1}`);
       const inData = turns.map(t => Number(t.tokens_in || 0));
       const outData = turns.map(t => Number(t.tokens_out || 0));
+      const ink = sessionChartInk();
 
       drawerChartInstance = createChart(canvas.getContext('2d'), {
         type: 'bar',
@@ -27478,10 +27567,10 @@
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { position: 'bottom' } },
+          plugins: { legend: { position: 'bottom', labels: { color: ink.legend } } },
           scales: {
-            x: { stacked: true, grid: { color: 'rgba(255,255,255,0.05)' } },
-            y: { stacked: true, beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' } }
+            x: { stacked: true, ticks: { color: ink.tick }, grid: { color: ink.grid } },
+            y: { stacked: true, beginAtZero: true, ticks: { color: ink.tick }, grid: { color: ink.grid } }
           }
         }
       });
@@ -29113,7 +29202,7 @@
       };
       Object.entries(buttonMap).forEach(([metric, btn]) => {
         if (!btn) return;
-        btn.className = metric === activeMetric ? 'btn btn-primary' : 'btn btn-ghost';
+        btn.setAttribute('aria-pressed', String(metric === activeMetric));
       });
 
       const meta = getCalendarMetricMeta(activeMetric);
@@ -29206,10 +29295,9 @@
       if (!['profile', 'month', 'year', '3d'].includes(view)) return;
       calendarState.view = view;
 
-      document.getElementById('viewProfile').className = view === 'profile' ? 'btn btn-primary' : 'btn btn-ghost';
-      document.getElementById('viewMonth').className = view === 'month' ? 'btn btn-primary' : 'btn btn-ghost';
-      document.getElementById('viewYear').className = view === 'year' ? 'btn btn-primary' : 'btn btn-ghost';
-      document.getElementById('view3D').className = view === '3d' ? 'btn btn-primary' : 'btn btn-ghost';
+      Object.entries({ viewProfile: 'profile', viewMonth: 'month', viewYear: 'year', view3D: '3d' }).forEach(([id, name]) => {
+        document.getElementById(id).setAttribute('aria-pressed', String(view === name));
+      });
       const statsViewTitle = document.getElementById('statsViewTitle');
       statsViewTitle.dataset.i18n = view === 'profile' ? 'profileView' : 'dailyActivity';
       statsViewTitle.textContent = t(statsViewTitle.dataset.i18n);

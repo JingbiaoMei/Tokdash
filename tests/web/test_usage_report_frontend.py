@@ -412,15 +412,41 @@ def test_the_report_tab_swaps_quick_ranges_for_period_chips(tmp_path: Path) -> N
     walk the report's period back, and the chips are drawn as the tab opens."""
     program = activate_dashboard_tab_program("""
 process.stdout.write(JSON.stringify({
-  report: visit('report'), overview: visit('overview'), stats: visit('stats'),
+  report: visit('report'), overview: visit('overview'),
 }));
 """)
     out = json.loads(_run_node(tmp_path, "report-top-bar.js", program))
     assert (out["report"]["rangesHidden"], out["report"]["chipsHidden"]) == (True, False)
     assert "renderPeriodChips" in out["report"]["log"]
-    for tab in ("overview", "stats"):
-        assert (out[tab]["rangesHidden"], out[tab]["chipsHidden"]) == (False, True), (tab, out[tab])
-        assert "renderPeriodChips" not in out[tab]["log"]
+    assert (out["overview"]["rangesHidden"], out["overview"]["chipsHidden"]) == (False, True)
+    assert "renderPeriodChips" not in out["overview"]["log"]
+
+
+@needs_node
+def test_the_top_bar_offers_dates_only_where_the_page_reads_them(tmp_path: Path) -> None:
+    """Report once sat under a "Today" that had nothing to do with its month, and
+    Pricing offered ranges it never read."""
+    program = activate_dashboard_tab_program("""
+const out = {};
+TABS.forEach((tab) => { out[tab] = visit(tab); });
+process.stdout.write(JSON.stringify(out));
+""")
+    out = json.loads(_run_node(tmp_path, "top-bar-dates.js", program))
+    assert [tab for tab in out if not out[tab]["rangesHidden"]] == ["overview", "sessions", "servers"]
+    # Speed has its own periods and keeps the picker for a custom range.
+    assert [tab for tab in out if not out[tab]["pickerHidden"]] == ["overview", "sessions", "speed", "servers"]
+    for tab, page in out.items():
+        assert page["current"] == [tab], "one page is marked current for assistive technology"
+        assert page["title"] == [f"Page {tab}", f"label-{tab}"], "the phone title follows the page"
+
+
+def test_a_rise_has_one_colour_on_every_page() -> None:
+    source = _source()
+    def colour(selector: str) -> str:
+        return re.search(rf"^    {re.escape(selector)} {{ color: (#[0-9A-F]{{6}});", source, re.M).group(1)
+    for mode in ("", "html.dark "):
+        assert colour(f"{mode}.usage-report-delta-up") == colour(f"{mode}.kpi-delta.is-up")
+        assert colour(f"{mode}.usage-report-delta-down") == colour(f"{mode}.kpi-delta.is-down")
 
 
 # --- one source down, executed for real under node --------------------------

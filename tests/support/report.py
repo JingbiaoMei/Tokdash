@@ -34,6 +34,7 @@ function stubNode(id) {
       },
     },
     setAttribute(name, value) { this.attrs[name] = String(value); },
+    removeAttribute(name) { delete this.attrs[name]; },
   };
 }
 const TABS = ['overview', 'sessions', 'stats', 'report', 'speed', 'quota', 'pricing', 'servers'];
@@ -43,13 +44,17 @@ const sidebarItems = [];
 TABS.forEach((tab) => {
   tabButtons[tab] = stubNode(`${tab}-button`);
   tabButtons[tab].dataset.tab = tab;
+  tabButtons[tab].dataset.i18n = `label-${tab}`;
+  tabButtons[tab].textContent = `Page ${tab}`;
   tabPanels[`${tab}-content`] = stubNode(`${tab}-content`);
   const item = stubNode(`${tab}-sidebar`);
   item.dataset.tabTarget = tab;
   sidebarItems.push(item);
 });
 tabPanels['overview-content'].classList.add('active');
-const topBar = { overviewQuickRanges: stubNode('overviewQuickRanges'), reportPeriodChips: stubNode('reportPeriodChips') };
+const topBar = { overviewQuickRanges: stubNode('overviewQuickRanges'), reportPeriodChips: stubNode('reportPeriodChips'),
+  topbarPageTitle: stubNode('topbarPageTitle') };
+const rangePicker = stubNode('rangePicker');
 topBar.reportPeriodChips.hidden = true;
 const document = {
   getElementById: (id) => tabPanels[id] || topBar[id] || null,
@@ -58,6 +63,7 @@ const document = {
     if (button) return tabButtons[button[1]] || null;
     const item = /^\.sidebar-nav-item\[data-tab-target="([^"]+)"\]$/.exec(selector);
     if (item) return sidebarItems.find((entry) => entry.dataset.tabTarget === item[1]) || null;
+    if (selector === '.range-picker-group') return rangePicker;
     throw new Error(`unexpected selector ${selector}`);
   },
   querySelectorAll(selector) {
@@ -109,6 +115,9 @@ function visit(tab) {
     selected: TABS.filter((name) => tabButtons[name].attrs['aria-selected'] === 'true'),
     rangesHidden: topBar.overviewQuickRanges.hidden,
     chipsHidden: topBar.reportPeriodChips.hidden,
+    pickerHidden: rangePicker.hidden,
+    title: [topBar.topbarPageTitle.textContent, topBar.topbarPageTitle.dataset.i18n],
+    current: sidebarItems.filter((item) => item.attrs['aria-current'] === 'page').map((item) => item.dataset.tabTarget),
     reportActive: usageReportState.active,
     speedActive: usageReportSpeedState.active,
   };

@@ -89,12 +89,16 @@ def test_cost_chart_picks_its_own_top_five_by_cost(tmp_path):
         "const t = (key) => key;\n"
         "const getChartPalette = () => ['#000000'];\n"
         "const formatCurrency = (value) => String(value);\n"
+        "const formatNumber = (value) => Number(value).toLocaleString('en-US');\n"
+        "function sessionChartInk() { return { tick: '#t', legend: '#l', grid: '#g' }; }\n"
         + create_chart
         + function
         + "\nconst input = JSON.parse(process.argv[2]);\n"
         + "updateModelChart(input);\n"
+        + "const { scales } = captured.config.options;\n"
         + "process.stdout.write(JSON.stringify({\n"
         + "  labels: captured.config.data.labels, values: captured.config.data.datasets[0].data,\n"
+        + "  ink: [scales.x.ticks.color, scales.y.ticks.color, scales.y.grid.color], axis: scales.y.ticks.callback(12000),\n"
         + "}));\n"
     )
     out = _run_js(tmp_path, "cost_chart", script, models)
@@ -107,6 +111,9 @@ def test_cost_chart_picks_its_own_top_five_by_cost(tmp_path):
         "cheap-workhorse",
     ]
     assert out["values"] == [12.0, 9.0, 5.0, 2.0, 1.0]
+    # Fixed greys all but vanished on dark styles: the axes use the theme's ink.
+    assert out["ink"] == ["#t", "#t", "#g"]
+    assert out["axis"] == "$12,000"
     # The cheapest model is excluded, which is the whole point of a cost panel.
     assert "ocl-big" not in out["labels"]
 

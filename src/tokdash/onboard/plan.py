@@ -300,15 +300,15 @@ def build_setup_plan(opts: Options, detection: Dict[str, Any]) -> Dict[str, Any]
             "(see the URL above for the bind/port)."
         ))
 
-    # Remote access is an explicit, opt-in choice; print the info in every mode (the
-    # interactive wizard additionally offers to run Tailscale Serve). Writes stay disabled
-    # while proxied because the forwarded Host is not in the loopback allowlist.
+    # Remote access is an explicit choice; print the info in every mode (the interactive
+    # wizard additionally offers to run Tailscale Serve). Writes through a proxy fail the
+    # loopback gate, except from signed-in tailnet users through Serve.
     if service["type"] != "none":
         serve = " ".join(tailscale.serve_command(port))
         ts_hint = f"`{serve}`" if detection.get("tailscale") else _t("install Tailscale, then `{command}`", command=serve)
         notes.append(_t(REMOTE_ACCESS_PREFIX) + " " + _t(
             "{hint}, or `ssh -L {port}:127.0.0.1:{port} <host>`. "
-            "Loopback writes stay protected; proxied writes are disabled by design.",
+            "Signed-in tailnet users can change settings through Serve; other web proxies are read-only.",
             hint=ts_hint,
             port=port,
         ))

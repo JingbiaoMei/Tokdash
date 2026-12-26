@@ -182,7 +182,8 @@ def _cmd_setup(opts: Options) -> int:
         _offer_tailscale(result)
 
     # Optional interactive-only steps: update-notice consent (default Yes) runs first, then
-    # the quota step (per-provider network consent, default No, and the poll interval).
+    # the quota step (credential access and Codex polling default Yes on a fresh install,
+    # other providers No, plus the poll interval).
     # --auto/--yes/--json and non-tty runs skip both — scripted/CI setups must never block on
     # a prompt or silently enable a network-calling feature. They run last so neither steals
     # input meant for the earlier setup/tailscale confirmations. Browser opening happens after
@@ -282,12 +283,12 @@ def _set_manifest_tailscale(block: Optional[Dict[str, Any]]) -> bool:
 
 
 def _offer_tailscale(result: Dict[str, Any]) -> None:
-    """Expert-wizard opt-in: run `tailscale serve` and record it for uninstall (§8.3)."""
+    """Interactive setup only (default Yes): run `tailscale serve` and record it for uninstall (§8.3)."""
     port = result["port"]
     cmd = tailscale.serve_command(port)
     print("\n" + _t("Expose Tokdash on your tailnet? This runs: {command}", command=" ".join(cmd)))
-    print("  " + _t("(The API is unauthenticated; proxied writes stay disabled by the loopback gate.)"))
-    if not _confirm(_t("Run it now?"), default=False):
+    print("  " + _t("(Devices on your tailnet can view the dashboard; signed-in users can also change its settings.)"))
+    if not _confirm(_t("Run it now?"), default=True):
         print("  " + _t("Skipped — run the command above yourself to expose it later."))
         return
 
@@ -344,7 +345,7 @@ def _offer_tailscale(result: Dict[str, Any]) -> None:
     if remote_url:
         result["tailscale_url"] = remote_url
         result.setdefault("notes", []).append(
-            _t("Tailscale URL: {url} (tailnet only; write actions stay disabled through Serve).", url=remote_url)
+            _t("Tailscale URL: {url} (tailnet only; signed-in users can also change settings).", url=remote_url)
         )
         print(f"  {_ok('✓')} " + _t(
             "Tailscale Serve configured: {url} (`tokdash uninstall` will revert it).", url=_accent(remote_url)
@@ -2159,7 +2160,7 @@ def _quota_setup_wizard() -> None:
         "used and when it resets. Two data sources:\n"
         "  - Local logs (no network): Codex records its own quota in session files;\n"
         "    works out of the box, Codex only, updates only when you use Codex.\n"
-        "  - Live polling (off by default): asks each provider's quota endpoint using\n"
+        "  - Live polling (with your consent): asks each provider's quota endpoint using\n"
         "    the sign-in your CLI already has. Fresher, adds Codex reset credits, and\n"
         "    is the only source for Claude, Antigravity, MiniMax, Kimi, Grok, Z.ai,\n"
         "    OpenCode Go, and Command Code quota.\n"
@@ -2172,7 +2173,7 @@ def _quota_setup_wizard() -> None:
     # failure (exhausted stdin / EOF / interrupt) means "accept the defaults and stop".
     # Re-run safety: every prompt defaults to the CURRENT persisted choice so pressing
     # Enter through a repeat setup is a no-op, never a silent mass opt-out. On a fresh
-    # install these getters return the defaults (tracking on, credential access off).
+    # install tracking, credential access and Codex polling default to Yes.
     try:
         enable = _confirm(
             "  " + _t("Enable quota tracking?"), default=quota_config.quota_config_enabled(), strict=True
@@ -2197,10 +2198,11 @@ def _quota_setup_wizard() -> None:
         "  - CC Switch's providers table, opened read-only\n"
         "Tokdash never reads provider logs, shell profiles, or arbitrary referenced files."
     ))
+    had_credential_access = quota_config.credential_scan_enabled()
     try:
         credential_scan = _confirm(
             "  " + _t("Allow these local credential reads for quota tracking?"),
-            default=quota_config.credential_scan_enabled(),
+            default=had_credential_access or not quota_config.quota_consent_recorded(),
             strict=True,
         )
     except (EOFError, KeyboardInterrupt, StopIteration):
@@ -2250,9 +2252,12 @@ def _quota_setup_wizard() -> None:
             provider = key.removesuffix("_api")
             if provider not in provider_sources:
                 continue
+            # Codex defaults to Yes when credential access is newly granted in this run. If
+            # it was already on, a stored "off" may be a deliberate opt-out, so keep it.
+            default = bool(current.get(key)) or (key == "codex_api" and not had_credential_access)
             consent_updates[key] = _confirm(
                 "  " + _t("Enable live quota polling for {provider} ({hint})?", provider=label, hint=hint),
-                default=bool(current.get(key)),
+                default=default,
                 strict=True,
             )
         if consent_updates:

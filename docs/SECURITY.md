@@ -275,7 +275,9 @@ idles entirely: no session scanning, no network calls, and no database writes. `
 then returns a "quota tracking disabled" error. The per-provider consent keys are narrower: they only
 govern the opt-in *network* tiers and never enable the master switch on their own.
 
-Provider network calls are default-off. Local-only quota data may be read from
+Provider network calls stay off until you consent in interactive `tokdash setup`, the Quota tab or
+`tokdash quota consent`. On a fresh install, interactive setup preselects Yes for local credential
+access and Codex polling, and No for every other provider. Local-only quota data may be read from
 Codex session files and Claude credentials metadata. When a provider is explicitly enabled, Tokdash
 reads the local CLI credential file for that provider and calls that provider's quota endpoint:
 

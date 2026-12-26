@@ -211,7 +211,7 @@ def test_chinese_result_drops_the_remote_hint_once_tailscale_has_a_url():
     setup_i18n.set_language("zh")
     remote = setup_i18n.tr(plan.REMOTE_ACCESS_PREFIX) + " `tailscale serve ...`"
     url_note = setup_i18n.tr(
-        "Tailscale URL: {url} (tailnet only; write actions stay disabled through Serve).",
+        "Tailscale URL: {url} (tailnet only; signed-in users can also change settings).",
         url="https://tokdash-node.example.test/tokdash",
     )
     notes = engine._setup_result_notes({"tailscale_url": "https://x", "notes": [remote, url_note]})

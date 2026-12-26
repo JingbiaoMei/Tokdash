@@ -48,7 +48,7 @@ tokdash setup
 ```
 
 When Tokdash detects Tailscale, the setup wizard offers to configure Serve. The prompt
-defaults to **No**; `tokdash setup --auto` and `--yes` never configure it. If you confirm,
+defaults to **Yes**; `tokdash setup --auto` and `--yes` never configure it. If you confirm,
 onboarding applies a background configuration equivalent to:
 
 ```bash

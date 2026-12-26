@@ -86,6 +86,12 @@ def read_quota_config() -> dict[str, bool]:
     return {key: bool(quota.get(key)) for key in CONSENT_KEYS}
 
 
+def quota_consent_recorded() -> bool:
+    """Whether any quota consent choice, on or off, was ever stored (False on fresh installs)."""
+    raw = _raw_quota()
+    return any(key in raw for key in CONSENT_KEYS)
+
+
 def set_quota_consent(updates: dict[str, Any]) -> dict[str, bool]:
     # Merge into the existing quota block instead of rebuilding it from the consent keys
     # alone — otherwise the sibling keys ``enabled`` (master switch) and

@@ -109,10 +109,12 @@ credentials. `TOKDASH_QUOTA_POLL=0` is a hard kill switch for all quota
 tracking. `tokdash export` excludes quota data by default; use
 `--include-quota` only when you intentionally want it in the JSON.
 
-`tokdash setup` offers an optional quota step (per-provider network consent,
-default No, plus the poll interval), and `tokdash doctor` reports the quota
-state: master switch, per-provider consent, kill switch, effective interval and
-its source, last poll time, and the stored snapshot count.
+`tokdash setup` offers an optional quota step (local credential access, default
+Yes on a fresh install; per-provider network consent, default No except Codex,
+which defaults to Yes when credential access is granted in the same run; and the
+poll interval), and `tokdash doctor` reports the quota state: master switch,
+per-provider consent, kill switch, effective interval and its source, last poll
+time, and the stored snapshot count.
 
 ## Multiple Claude Code installs
 

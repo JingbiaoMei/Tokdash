@@ -276,9 +276,11 @@ def test_comparison_is_constant_time(gate, monkeypatch):
 
 def test_a_failed_attempt_is_answered_after_a_pause(gate, monkeypatch):
     monkeypatch.setattr(access_auth, "FAILURE_DELAY_SECONDS", 0.2)
+    # asyncio may end a sleep one clock step early, and a step is about 16 ms on Windows.
+    step = time.get_clock_info("monotonic").resolution
     started = time.monotonic()
     assert call("GET", "/health", bearer(OTHER)).status == 401
-    assert time.monotonic() - started >= 0.2
+    assert time.monotonic() - started >= 0.2 - step
     started = time.monotonic()
     assert call("GET", "/health", bearer()).status == 200
     assert time.monotonic() - started < 0.2

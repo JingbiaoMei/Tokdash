@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2.8.6 - 2026-12-26
+
+### Changed
+
+- On phones, the ☰ menu is the only page menu and the header names the current page. Overview's header takes about 124px instead of 420px. Date presets such as Yesterday are under **More ranges**, summary cards sit two per row, and the Sessions buttons are no longer cut off. (#351)
+- Date controls only appear on pages that use them. Report no longer shows "Today" above a full month. (#351)
+- In Report, a rise is red and a fall is green, as on Overview and Servers. (#351)
+- Usage by Tool gives each slice its own color. Past six tools, the smaller ones share one slice. (#351)
+- Settings lists language, theme and style first, and the **Add a server** form starts folded. Quota asks for local credential access once per server instead of on every card. Costs use thousands separators. (#351)
+
+### Fixed
+
+- The 2026 Recap shows your real project names instead of "Project 1", and projects with the same name on several machines count as one. The sample recap uses made-up names. **Save private data** now includes project names; share cards still leave them out. `/api/insights` returns the names in `replay_projects`. (#349)
+- Chart labels on Overview, Quota and in session details are readable in dark mode, and Quota charts follow a theme switch. (#351)
+- The Settings panel has one even background color, and the phone menu is no longer see-through. (#350, #351)
+- Sidebar pages can be opened with the keyboard. (#351)
+
 ## 2.8.5 - 2026-12-26
 
 ### Added

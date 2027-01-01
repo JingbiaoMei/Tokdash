@@ -1,6 +1,6 @@
 {
-  "version": "2.0.54",
-  "lastUpdated": "2026-12-25T05:38:08Z",
+  "version": "2.0.55",
+  "lastUpdated": "2027-01-01T06:23:55Z",
   "note": "Comprehensive pricing database with all Moonshot, MiniMax, GLM, and OpenAI models from OpenRouter. Cache pricing estimated at 10% of input for cache_read, 100% of input for cache_write.",
   "aliases": {
     "Qwen/Qwen3.8-Flash-Next": "qwen3.8-flash",
@@ -490,6 +490,15 @@
       "cache_write": 1.8,
       "unit": "per_million_tokens",
       "source": "openrouter.ai/z-ai/glm-5.3:tee"
+    },
+    "glm-5.4:tee": {
+      "provider": "z-ai",
+      "input": 1.4,
+      "output": 4.4,
+      "cache_read": 0.25998,
+      "cache_write": 1.4,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/z-ai/glm-5.4:tee"
     },
     "_comment_openai": "=== OpenAI Models ===",
     "gpt-3.5-turbo": {
@@ -1298,6 +1307,15 @@
       "unit": "per_million_tokens",
       "source": "openrouter.ai/openai/gpt-6.2-cyber"
     },
+    "gpt-oss-120b:tee": {
+      "provider": "openai",
+      "input": 0.12,
+      "output": 0.5,
+      "cache_read": 0.042,
+      "cache_write": 0.12,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/openai/gpt-oss-120b:tee"
+    },
     "_comment_anthropic": "=== Anthropic Claude Models ===",
     "claude-fable-5": {
       "provider": "anthropic",
@@ -1848,6 +1866,16 @@
       "cache_write": 0.6,
       "unit": "per_million_tokens",
       "source": "openrouter.ai/deepseek/deepseek-v4.1-flash-1214:tee"
+    },
+    "deepseek-v3.2:tee": {
+      "provider": "deepseek",
+      "input": 1.42,
+      "output": 4.7,
+      "cache_read": 0.2982,
+      "cache_write": 0.28,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/deepseek/deepseek-v3.2:tee",
+      "note": "Official price used (api-docs.deepseek.com/quick_start/pricing)"
     },
     "_comment_google": "=== Google Gemini Models ===",
     "gemini-2.5-flash": {
@@ -2827,6 +2855,33 @@
       "unit": "per_million_tokens",
       "source": "openrouter.ai/qwen/qwen3.8-27b:tee"
     },
+    "qwen3-30b-a3b-instruct-2507:tee": {
+      "provider": "qwen",
+      "input": 0.1,
+      "output": 0.32,
+      "cache_read": 0.05,
+      "cache_write": 0.1,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/qwen/qwen3-30b-a3b-instruct-2507:tee"
+    },
+    "qwen3-coder-next:tee": {
+      "provider": "qwen",
+      "input": 0.11,
+      "output": 0.8,
+      "cache_read": 0.0495,
+      "cache_write": 0.11,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/qwen/qwen3-coder-next:tee"
+    },
+    "qwen3-vl-30b-a3b-instruct:tee": {
+      "provider": "qwen",
+      "input": 0.17,
+      "output": 0.65,
+      "cache_read": 0.085,
+      "cache_write": 0.17,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/qwen/qwen3-vl-30b-a3b-instruct:tee"
+    },
     "_comment_meituan": "=== Meituan Models ===",
     "longcat-2.0": {
       "provider": "meituan",
@@ -3001,6 +3056,15 @@
       "cache_write": 0.035,
       "unit": "per_million_tokens",
       "source": "openrouter.ai/tencent/hy4.1-flash"
+    },
+    "hy4.1-flash:tee": {
+      "provider": "tencent",
+      "input": 0.6,
+      "output": 2.4,
+      "cache_read": 0.06,
+      "cache_write": 0.6,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/tencent/hy4.1-flash:tee"
     },
     "_comment_xai": "=== xAI Grok Models ===",
     "grok-4.20": {
@@ -3358,6 +3422,15 @@
       "unit": "per_million_tokens",
       "source": "openrouter.ai/mistralai/mistral-5-nano"
     },
+    "mistral-nemo:tee": {
+      "provider": "mistral",
+      "input": 0.03,
+      "output": 0.03,
+      "cache_read": 0.015,
+      "cache_write": 0.03,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/mistralai/mistral-nemo:tee"
+    },
     "_comment_cohere": "=== Cohere Models ===",
     "command-a": {
       "provider": "cohere",
@@ -3579,6 +3652,15 @@
       "cache_write": 1.85,
       "unit": "per_million_tokens",
       "source": "openrouter.ai/moonshotai/kimi-k3:tee"
+    },
+    "kimi-k3.2-flash": {
+      "provider": "moonshotai",
+      "input": 0.3,
+      "output": 1.2,
+      "cache_read": 0.006,
+      "cache_write": 0.3,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/moonshotai/kimi-k3.2-flash"
     },
     "antigravity-gemini-3-pro": {
       "provider": "google",
@@ -3895,6 +3977,15 @@
       "cache_write": 0.3,
       "unit": "per_million_tokens",
       "source": "openrouter.ai/meta/muse-glimmer-1.5"
+    },
+    "muse-glimmer-1.5:tee": {
+      "provider": "meta",
+      "input": 0.3,
+      "output": 1.2,
+      "cache_read": 0.039,
+      "cache_write": 0.3,
+      "unit": "per_million_tokens",
+      "source": "openrouter.ai/meta/muse-glimmer-1.5:tee"
     },
     "_comment_nvidia": "=== NVIDIA Models ===",
     "nemotron-3-nano-30b-a3b": {
